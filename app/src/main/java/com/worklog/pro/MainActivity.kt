@@ -604,11 +604,13 @@ class MainActivity : Activity() {
             line("أيام العمل: $workDays  |  ساعات العمل اليومية: $hoursPerDay")
             line("الإجازة السنوية المستخدمة: ${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },year)} يوم")
             line("الإجازة بدون مرتب: $unpaid يوم")
+            line("أيام الغياب المسجلة: $absent يوم")
             if(payroll!=null) {
                 line("قيمة اليوم: ${payroll.dailyRate} ج.م  |  قيمة الساعة: ${payroll.hourlyRate} ج.م")
                 line("خصم التأخير: ${payroll.lateDeduction} ج.م  |  خصم الأذونات: ${payroll.permissionDeduction} ج.م")
                 line("الإضافي: ${payroll.overtimePay} ج.م  |  المكافآت: ${payroll.bonuses} ج.م")
                 line("خصم الإجازة بدون مرتب: ${payroll.unpaidLeaveDeduction} ج.م")
+                line("خصم الغياب: ${payroll.absenceDeduction} ج.م")
                 line("الخصومات اليدوية: ${payroll.manualDeductions} ج.م  |  إجمالي الخصومات: ${payroll.totalDeductions} ج.م")
                 line("صافي المرتب المتوقع: ${payroll.netExpected} ج.م",true,16f)
             }
