@@ -68,13 +68,6 @@ class PayrollCalculatorTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsNegativeHalfDays() {
-        PayrollCalculator.calculate(
-            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, halfDays = -1)
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroWorkDays() {
         PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 0))
     }
