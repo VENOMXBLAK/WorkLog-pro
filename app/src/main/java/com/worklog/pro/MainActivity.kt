@@ -62,13 +62,17 @@ class MainActivity : Activity() {
             root.addView(row)
         }
         root.addView(t("ملخص الشهر",18,white,true).apply { setPadding(0,dp(20),0,dp(8)) })
-        root.addView(Button(this).apply { text="المرتب والحسابات التفصيلية"; isAllCaps=false; setOnClickListener { payroll() } })
+        val toolsRow=LinearLayout(this).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+        toolsRow.addView(Button(this).apply { text="تفاصيل المرتب"; isAllCaps=false; setOnClickListener { payroll() } },LinearLayout.LayoutParams(0,-2,1f))
+        toolsRow.addView(Button(this).apply { text="التقرير السنوي"; isAllCaps=false; setOnClickListener { annualReport() } },LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(toolsRow)
         summary=t("",13,white); root.addView(panel().apply { addView(summary) })
         val monthRow=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
         monthText=t(monthTitle(),16,white,true); monthRow.addView(monthText,LinearLayout.LayoutParams(0,-2,1f))
         monthRow.addView(Button(this).apply { text="‹"; setOnClickListener { shift(-1) } })
         monthRow.addView(Button(this).apply { text="›"; setOnClickListener { shift(1) } })
         root.addView(monthRow.apply { setPadding(0,dp(20),0,dp(5)) })
+        root.addView(Button(this).apply { text="عرض التقويم الشهري"; isAllCaps=false; setOnClickListener { calendarDialog() } })
         val spinner=Spinner(this); val opts=listOf("الكل")+types
         spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,opts)
         spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
@@ -185,6 +189,81 @@ class MainActivity : Activity() {
     }
     @Deprecated("Document picker")
     override fun onActivityResult(req:Int,res:Int,data:Intent?){super.onActivityResult(req,res,data);if(req==88&&res==RESULT_OK){val uri=data?.data?:return;try{contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write("\uFEFF");it.write(csv)};Toast.makeText(this,"تم حفظ الملف",1).show()}catch(_:Exception){Toast.makeText(this,"تعذر الحفظ",1).show()}}}
+
+
+    private fun calendarDialog() {
+        val wrap=LinearLayout(this).apply { orientation=1; setPadding(dp(12),dp(8),dp(12),dp(8)) }
+        val grid=GridLayout(this).apply { columnCount=7; rowCount=7 }
+        listOf("أحد","إثن","ثلا","أرب","خمي","جمع","سبت").forEach { day ->
+            grid.addView(TextView(this).apply { text=day; gravity=Gravity.CENTER; setTextColor(cyan); textSize=11f },
+                GridLayout.LayoutParams().apply { width=0; height=dp(38); columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f) })
+        }
+        val parts=month.split("-")
+        val cal=Calendar.getInstance().apply { set(parts[0].toInt(),parts[1].toInt()-1,1) }
+        val offset=cal.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY
+        val total=cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        repeat(offset) {
+            grid.addView(TextView(this),GridLayout.LayoutParams().apply { width=0; height=dp(48); columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f) })
+        }
+        for(day in 1..total) {
+            val date=String.format(Locale.US,"%04d-%02d-%02d",parts[0].toInt(),parts[1].toInt(),day)
+            val count=entries.count { it.date==date }
+            val cell=Button(this).apply {
+                text=if(count>0) "$day\n$count" else day.toString()
+                textSize=11f; isAllCaps=false; setTextColor(if(count>0)green else white); setPadding(0,0,0,0)
+                setOnClickListener { dayDetails(date) }
+            }
+            grid.addView(cell,GridLayout.LayoutParams().apply {
+                width=0; height=dp(52); columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)
+                setMargins(dp(1),dp(1),dp(1),dp(1))
+            })
+        }
+        wrap.addView(grid)
+        wrap.addView(t("اضغط على أي يوم لعرض حركاته وتفاصيله.",12,muted).apply { setPadding(0,dp(8),0,0) })
+        AlertDialog.Builder(this).setTitle("تقويم \${monthTitle()}").setView(wrap).setPositiveButton("إغلاق",null).show()
+    }
+
+    private fun dayDetails(date:String) {
+        val records=entries.filter { it.date==date }.sortedByDescending { it.id }
+        val message=if(records.isEmpty()) "لا توجد حركات مسجلة في هذا اليوم." else records.joinToString("\n\n") { e ->
+            buildString {
+                append(e.type)
+                if(e.minutes>0) append(" • \${e.minutes} دقيقة")
+                if(e.amount>0) append(" • \${"%.2f".format(Locale.US,e.amount)} ج.م")
+                if(e.note.isNotBlank()) append("\n\${e.note}")
+            }
+        }
+        AlertDialog.Builder(this).setTitle(date).setMessage(message).setPositiveButton("حسنًا",null).show()
+    }
+
+    private fun annualReport() {
+        val selectedYear=month.substring(0,4)
+        val yearRecords=entries.filter { it.date.startsWith("$selectedYear-") }
+        val lines=StringBuilder("تقرير سنة $selectedYear\n")
+        var netTotal=0.0
+        for(m in 1..12) {
+            val key=String.format(Locale.US,"%s-%02d",selectedYear,m)
+            val records=yearRecords.filter { it.date.startsWith(key) }
+            val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
+            val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
+            val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
+            val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
+            val deductions=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
+            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions)) } catch(_:Exception) { null }
+            if(records.isNotEmpty()) {
+                lines.append("\n\${String.format(Locale.US,"%02d",m)}: \${records.size} حركة")
+                if(result!=null) {
+                    lines.append(" • صافي متوقع \${"%.2f".format(Locale.US,result.netExpected)} ج.م")
+                    netTotal+=result.netExpected
+                }
+            }
+        }
+        lines.append("\n\nإجمالي الصافي المتوقع للأشهر التي بها سجلات: \${"%.2f".format(Locale.US,netTotal)} ج.م")
+        lines.append("\nإجازات مسجلة: \${yearRecords.count{it.type=="إجازة"}} يوم")
+        lines.append("\nتبديل إجازة: \${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
+        lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ولا يفترض خصمًا للغياب.")
+        AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
+    }
 
     private fun payroll() {
         val records=monthEntries()
