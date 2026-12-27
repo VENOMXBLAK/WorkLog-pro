@@ -9,7 +9,7 @@ object CsvFieldEncoder {
 
     fun encode(value: String): String {
         val firstMeaningful = value.firstOrNull { !it.isWhitespace() }
-        val safeValue = if (firstMeaningful in formulaPrefixes) "'" + value else value
+        val safeValue = if (firstMeaningful != null && firstMeaningful in formulaPrefixes) "'" + value else value
         return "\"" + safeValue.replace("\"", "\"\"") + "\""
     }
 }
