@@ -299,7 +299,7 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setTextColor(white); setHintTextColor(muted)
         }
-        AlertDialog.Builder(this).setTitle("إنشاء رقم سري").setMessage("احفظ الرقم السري جيدًا. لا توجد طريقة لاستعادته إذا نسيته.")
+        AlertDialog.Builder(this).setTitle("إنشاء رقم سري").setMessage("احفظ الرقم السري جيدًا، وصدّر نسخة احتياطية JSON قبل التفعيل. لا توجد طريقة لاستعادة الرقم إذا نسيته.")
             .setView(pin).setPositiveButton("التالي") { _, _ ->
                 val value = pin.text.toString()
                 if (!value.matches(Regex("\\d{4,8}"))) {
