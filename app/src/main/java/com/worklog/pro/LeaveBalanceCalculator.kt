@@ -1,13 +1,19 @@
 package com.worklog.pro
 
 object LeaveBalanceCalculator {
-    /**
-     * Only full "إجازة" records consume annual leave.
-     * Multiple records on the same date count as one leave day.
-     */
+    /** Legacy "إجازة" records and explicit annual leave consume the annual allowance. */
     fun usedLeaveDays(records: List<Pair<String, String>>, year: String): Int {
         return records.asSequence()
-            .filter { (date, type) -> date.startsWith("$year-") && type == "إجازة" }
+            .filter { (date, type) -> date.startsWith("$year-") && (type == "إجازة" || type == "إجازة سنوية") }
+            .map { it.first }
+            .distinct()
+            .count()
+    }
+
+    /** Unpaid leave is counted separately and deducted from salary, never from annual balance. */
+    fun unpaidLeaveDays(records: List<Pair<String, String>>, year: String): Int {
+        return records.asSequence()
+            .filter { (date, type) -> date.startsWith("$year-") && type == "إجازة بدون مرتب" }
             .map { it.first }
             .distinct()
             .count()
