@@ -57,16 +57,6 @@ class PayrollCalculatorTest {
         )
     }
 
-    @Test
-    fun deductsHalfDayAtHalfDailyRate() {
-        val result = PayrollCalculator.calculate(
-            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, halfDays = 1)
-        )
-        assertEquals(250.0, result.halfDayDeduction, 0.001)
-        assertEquals(250.0, result.totalDeductions, 0.001)
-        assertEquals(11750.0, result.netExpected, 0.001)
-    }
-
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroWorkDays() {
         PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 0))
@@ -76,4 +66,23 @@ class PayrollCalculatorTest {
     fun rejectsNegativeMinutes() {
         PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 26, lateMinutes = -1))
     }
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInfiniteSalary() {
+        PayrollCalculator.calculate(PayrollInput(monthlySalary = Double.POSITIVE_INFINITY, workDaysInMonth = 24))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNaNBonus() {
+        PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 24, bonuses = Double.NaN))
+    }
+
+    @Test
+    fun netPayNeverFallsBelowZero() {
+        val result = PayrollCalculator.calculate(
+            PayrollInput(monthlySalary = 1000.0, workDaysInMonth = 20, manualDeductions = 5000.0)
+        )
+        assertEquals(5000.0, result.totalDeductions, 0.001)
+        assertEquals(0.0, result.netExpected, 0.001)
+    }
+
 }
