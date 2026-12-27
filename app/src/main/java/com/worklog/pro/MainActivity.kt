@@ -426,16 +426,7 @@ class MainActivity : Activity() {
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0),o.optString("checkIn").takeIf{it.isNotBlank()},o.optString("checkOut").takeIf{it.isNotBlank()}))}}catch(_:Exception){}}
     private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes);put("amount",e.amount);if(e.checkIn!=null)put("checkIn",e.checkIn);if(e.checkOut!=null)put("checkOut",e.checkOut)})};prefs.edit().putString("entries",a.toString()).apply()}
-    private fun durationMinutes(start:String,end:String):Int? {
-        return try {
-            val a=start.split(":"); val b=end.split(":")
-            if(a.size!=2 || b.size!=2) return null
-            val from=a[0].toInt()*60+a[1].toInt()
-            val to=b[0].toInt()*60+b[1].toInt()
-            if(from !in 0..1439 || to !in 0..1439 || from==to) return null
-            (if(to>from) to-from else to+1440-from)
-        } catch(_:Exception) { null }
-    }
+    private fun durationMinutes(start:String,end:String)=AttendanceTimeCalculator.durationMinutes(start,end)
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
     private fun monthKey()=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
