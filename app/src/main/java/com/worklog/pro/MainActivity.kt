@@ -465,8 +465,8 @@ class MainActivity : Activity() {
             "الحساب مبني على سجلات الشهر المعروض فقط."
         AlertDialog.Builder(this).setTitle("تفاصيل المرتب • ${monthTitle()}").setMessage(message).setPositiveButton("إغلاق",null).show()
     }
-    private fun usedLeave()=entries.count{it.type=="إجازة"&&it.date.startsWith(year())}
-    private fun balance()=(annualLeave-usedLeave()).coerceAtLeast(0)
+    private fun usedLeave()=LeaveBalanceCalculator.usedLeaveDays(entries.map { it.date to it.type },year())
+    private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0),o.optString("checkIn").takeIf{it.isNotBlank()},o.optString("checkOut").takeIf{it.isNotBlank()}))}}catch(_:Exception){}}
     private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes);put("amount",e.amount);if(e.checkIn!=null)put("checkIn",e.checkIn);if(e.checkOut!=null)put("checkOut",e.checkOut)})};prefs.edit().putString("entries",a.toString()).apply()}
