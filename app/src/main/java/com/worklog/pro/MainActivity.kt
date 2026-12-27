@@ -306,6 +306,23 @@ class MainActivity : Activity() {
         } catch (_:Exception) { }
     }
 
+    private fun logSettingsAudit(before:String, after:String) {
+        try {
+            val logs=JSONArray(prefs.getString("audit_log","[]"))
+            logs.put(JSONObject().apply {
+                put("at",System.currentTimeMillis())
+                put("action","تعديل إعدادات")
+                put("date",SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))
+                put("type","إعدادات العمل")
+                put("id",0)
+                put("extra","قبل: $before\\nبعد: $after")
+            })
+            val bounded=JSONArray()
+            val start=(logs.length()-300).coerceAtLeast(0)
+            for(i in start until logs.length()) bounded.put(logs.getJSONObject(i))
+            prefs.edit().putString("audit_log",bounded.toString()).apply()
+        } catch (_:Exception) { }
+    }
     private fun showAuditLog() {
         val logs=try { JSONArray(prefs.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
         if(logs.length()==0) {
@@ -325,6 +342,8 @@ class MainActivity : Activity() {
     }
 
     private fun settings() {
+        fun settingsSnapshot() = "المرتب=${salary} ج.م، أيام العمل=$workDays، رصيد الإجازة=$annualLeave يوم، ساعات العمل=$hoursPerDay ساعة"
+        val previousSettings=settingsSnapshot()
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(20),0,dp(20),0) }
         val s=input("المرتب الشهري بالجنيه",if(salary>0)salary.toString() else "")
         val w=input("أيام العمل في الشهر",workDays.toString())
@@ -342,6 +361,8 @@ class MainActivity : Activity() {
             annualLeave=(l.text.toString().toIntOrNull()?:21).coerceAtLeast(0)
             hoursPerDay=(h.text.toString().toIntOrNull()?:8).coerceIn(1,24)
             prefs.edit().putString("salary",salary.toString()).putInt("days",workDays).putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
+            val updatedSettings=settingsSnapshot()
+            if(previousSettings!=updatedSettings) logSettingsAudit(previousSettings,updatedSettings)
             refresh()
         }.setNegativeButton("إلغاء",null).show()
     }
