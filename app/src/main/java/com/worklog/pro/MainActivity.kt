@@ -83,8 +83,9 @@ class MainActivity : Activity() {
             val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
             val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
             val unpaid=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
+            val absent=records.filter { it.type=="غياب" }.map { it.date }.distinct().size
             val net=try {
-                PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid)).netExpected
+                PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid,absent)).netExpected
             } catch(_:Exception) { 0.0 }
             val stats=LinearLayout(this@MainActivity).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             stats.addView(metric("أيام الحضور",attendance.attendanceDays.toString(),green),weight())
@@ -526,15 +527,18 @@ class MainActivity : Activity() {
         val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
         val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
         val unpaidDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
-        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidDays)) } catch(_:Exception) { null }
+        val absentDays=records.filter { it.type=="غياب" }.map { it.date }.distinct().size
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidDays,absentDays)) } catch(_:Exception) { null }
         csv=buildString {
             append("تقرير WorkLog Pro الشهري,${monthTitle()}\n")
             append("المرتب الأساسي,${salary}\nأيام العمل الشهرية,${workDays}\n")
             append("أيام الإجازة السنوية,${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },month.substring(0,4))}\n")
             append("أيام الإجازة بدون مرتب,${unpaidDays}\n")
+            append("أيام الغياب,${absentDays}\n")
             if(result!=null) {
                 append("قيمة اليوم,${result.dailyRate}\nخصم التأخير,${result.lateDeduction}\nخصم الأذونات,${result.permissionDeduction}\n")
                 append("قيمة الإضافي,${result.overtimePay}\nالمكافآت,${result.bonuses}\nخصم الإجازة بدون مرتب,${result.unpaidLeaveDeduction}\n")
+                append("خصم الغياب,${result.absenceDeduction}\n")
                 append("الخصومات اليدوية,${result.manualDeductions}\nإجمالي الخصومات,${result.totalDeductions}\nصافي المرتب المتوقع,${result.netExpected}\n")
             }
             append("\nالتاريخ,نوع الحركة,وقت الحضور,وقت الانصراف,المدة بالدقائق,المبلغ,ملاحظات\n")
@@ -562,7 +566,8 @@ class MainActivity : Activity() {
         val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
         val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
         val unpaid=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },year)
-        val payroll=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid)) } catch(_:Exception) { null }
+        val absent=records.filter { it.type=="غياب" }.map { it.date }.distinct().size
+        val payroll=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid,absent)) } catch(_:Exception) { null }
         val pdf=PdfDocument()
         val pageWidth=595; val pageHeight=842; val margin=42f; val contentWidth=pageWidth-(margin*2).toInt()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.rgb(25,38,58); textSize=11f; typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
