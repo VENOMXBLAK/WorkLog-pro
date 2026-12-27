@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         }
         root.addView(spinner)
         list=LinearLayout(this).apply { orientation=1 }; root.addView(list)
-        root.addView(Button(this).apply { text="تصدير Excel / CSV"; isAllCaps=false; setOnClickListener { export() } })
+        root.addView(Button(this).apply { text="تصدير التقارير"; isAllCaps=false; setOnClickListener { exportMenu() } })
         root.addView(Button(this).apply { text="النسخ الاحتياطي والاستعادة"; isAllCaps=false; setOnClickListener { backupMenu() } })
         root.addView(t("يتم حفظ بياناتك على الهاتف دون إنترنت.",12,muted).apply { setPadding(0,dp(12),0,0) })
         refresh()
@@ -247,6 +247,41 @@ class MainActivity : Activity() {
     }
     private fun input(h:String,v:String)=EditText(this).apply { hint=h;setText(v);setTextColor(white);setHintTextColor(muted);inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
 
+    private fun exportMenu() {
+        AlertDialog.Builder(this).setTitle("اختر نوع التقرير")
+            .setItems(arrayOf("تصدير كل السجلات", "تقرير الشهر الحالي")) { _, which ->
+                if(which==0) export() else exportMonthlyReport()
+            }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun exportMonthlyReport() {
+        val records=monthEntries().sortedBy { it.date }
+        if(records.isEmpty()) { Toast.makeText(this,"لا توجد بيانات في الشهر المحدد",Toast.LENGTH_LONG).show(); return }
+        val late=records.filter { it.type=="تأخير" }.sumOf { it.minutes }
+        val permission=records.filter { it.type=="إذن ساعة" }.sumOf { it.minutes }
+        val overtime=records.filter { it.type=="إضافي" }.sumOf { it.minutes }
+        val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
+        val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
+        val unpaidDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidDays)) } catch(_:Exception) { null }
+        csv=buildString {
+            append("تقرير WorkLog Pro الشهري,${monthTitle()}\n")
+            append("المرتب الأساسي,${salary}\nأيام العمل الشهرية,${workDays}\n")
+            append("أيام الإجازة السنوية,${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },month.substring(0,4))}\n")
+            append("أيام الإجازة بدون مرتب,${unpaidDays}\n")
+            if(result!=null) {
+                append("قيمة اليوم,${result.dailyRate}\nخصم التأخير,${result.lateDeduction}\nخصم الأذونات,${result.permissionDeduction}\n")
+                append("قيمة الإضافي,${result.overtimePay}\nالمكافآت,${result.bonuses}\nخصم الإجازة بدون مرتب,${result.unpaidLeaveDeduction}\n")
+                append("الخصومات اليدوية,${result.manualDeductions}\nإجمالي الخصومات,${result.totalDeductions}\nصافي المرتب المتوقع,${result.netExpected}\n")
+            }
+            append("\nالتاريخ,نوع الحركة,وقت الحضور,وقت الانصراف,المدة بالدقائق,المبلغ,ملاحظات\n")
+            records.forEach { e ->
+                val safeNote=e.note.replace("\"", "\"\"")
+                append("\"${e.date}\",\"${e.type}\",\"${e.checkIn.orEmpty()}\",\"${e.checkOut.orEmpty()}\",${e.minutes},${e.amount},\"$safeNote\"\n")
+            }
+        }
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="text/csv"; putExtra(Intent.EXTRA_TITLE,"تقرير_${month}.csv") },91)
+    }
     private fun export() {
         if(entries.isEmpty()){Toast.makeText(this,"لا توجد بيانات",0).show();return}
         csv = buildString {
@@ -338,7 +373,7 @@ class MainActivity : Activity() {
         if(res!=RESULT_OK) return
         val uri=data?.data?:return
         when(req) {
-            88 -> try {
+            88, 91 -> try {
                 contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write("\uFEFF"); it.write(csv) }
                 Toast.makeText(this,"تم حفظ الملف",Toast.LENGTH_LONG).show()
             } catch(_:Exception) { Toast.makeText(this,"تعذر الحفظ",Toast.LENGTH_LONG).show() }
