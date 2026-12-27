@@ -803,7 +803,12 @@ class MainActivity : Activity() {
                 .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
                     entries.clear(); entries.addAll(restored)
-                    if (obj.has("auditLog")) {\n                        val restoredAudit=obj.optJSONArray("auditLog") ?: JSONArray()\n                        val safeAudit=JSONArray()\n                        for(i in maxOf(0,restoredAudit.length()-300) until restoredAudit.length()) safeAudit.put(restoredAudit.get(i))\n                        prefs.edit().putString("audit_log",safeAudit.toString()).apply()\n                    }
+                    if (obj.has("auditLog")) {
+                        val restoredAudit=obj.optJSONArray("auditLog") ?: JSONArray()
+                        val safeAudit=JSONArray()
+                        for(i in maxOf(0,restoredAudit.length()-300) until restoredAudit.length()) safeAudit.put(restoredAudit.get(i))
+                        prefs.edit().putString("audit_log",safeAudit.toString()).apply()
+                    }
                     salary=restoredSalary; workDays=restoredDays
                     annualLeave=restoredLeave; hoursPerDay=restoredHours
                     save()
