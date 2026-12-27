@@ -79,6 +79,12 @@ class EncryptedWorkLogStore(
     private var payload: JSONObject? = null
 
     @Synchronized
+    fun initializeForRecovery(): Boolean {
+        payload = JSONObject()
+        return true
+    }
+
+    @Synchronized
     fun initialize(): Boolean {
         return try {
             val encrypted = preferences.getString(ENCRYPTED_KEY, null)
