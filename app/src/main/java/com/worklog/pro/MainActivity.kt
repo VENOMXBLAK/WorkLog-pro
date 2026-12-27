@@ -412,7 +412,7 @@ class MainActivity : Activity() {
                 else AlertDialog.Builder(this).setTitle("إلغاء القفل")
                     .setMessage("هل تريد إلغاء طلب الرقم السري عند فتح التطبيق؟")
                     .setPositiveButton("إلغاء القفل") { _, _ ->
-                        prefs.edit().remove("pin_hash").remove("pin_salt").apply()
+                        prefs.edit().remove("pin_hash").remove("pin_salt").remove("pin_failed_attempts").remove("pin_lock_until").apply()
                         Toast.makeText(this, "تم إلغاء قفل التطبيق", Toast.LENGTH_SHORT).show()
                     }.setNegativeButton("رجوع", null).show()
             }.setNegativeButton("إغلاق", null).show()
@@ -442,7 +442,7 @@ class MainActivity : Activity() {
                             } else {
                                 val salt = PinSecurity.newSalt()
                                 val hash = PinSecurity.hash(value, salt)
-                                prefs.edit().putString("pin_salt", salt).putString("pin_hash", hash).apply()
+                                prefs.edit().putString("pin_salt", salt).putString("pin_hash", hash).remove("pin_failed_attempts").remove("pin_lock_until").apply()
                                 Toast.makeText(this, "تم تفعيل قفل التطبيق", Toast.LENGTH_LONG).show()
                             }
                         }.setNegativeButton("إلغاء", null).show()
