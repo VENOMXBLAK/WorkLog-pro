@@ -14,6 +14,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 object BackupEncryption {
     const val PREFIX = "WORKLOG_ENC_V1:"
+    const val MAX_PLAINTEXT_BACKUP_BYTES = 25 * 1024 * 1024
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
@@ -24,7 +25,8 @@ object BackupEncryption {
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
     fun encrypt(plainText: String, password: String): String {
-        require(password.length >= 8) { "Password must contain at least 8 characters" }
+        require(password.length in 8..1024) { "Password length must be between 8 and 1024 characters" }
+        require(plainText.toByteArray(Charsets.UTF_8).size <= MAX_PLAINTEXT_BACKUP_BYTES) { "Backup exceeds the allowed size" }
         val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
         val iv = ByteArray(IV_BYTES).also { random.nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -36,7 +38,7 @@ object BackupEncryption {
 
     fun decrypt(encryptedText: String, password: String): String {
         require(isEncrypted(encryptedText)) { "Unsupported backup format" }
-        require(password.isNotEmpty()) { "Password is required" }
+        require(password.isNotEmpty() && password.length <= 1024) { "Password length is invalid" }
         val payload = Base64Codec.decode(encryptedText.removePrefix(PREFIX).trim())
         require(payload.size >= SALT_BYTES + IV_BYTES + 16) { "Backup is incomplete" }
         val salt = payload.copyOfRange(0, SALT_BYTES)
