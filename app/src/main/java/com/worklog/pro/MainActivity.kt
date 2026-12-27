@@ -17,7 +17,7 @@ class MainActivity : Activity() {
     data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0, val amount: Double = 0.0, val checkIn: String? = null, val checkOut: String? = null)
     private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
     private val entries = mutableListOf<Entry>()
-    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
+    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
     private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
     private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
@@ -48,7 +48,7 @@ class MainActivity : Activity() {
             addView(row)
         }.also { marginTop(it,dp(16)) })
         root.addView(t("تسجيل حركة جديدة",18,white,true).apply { setPadding(0,dp(20),0,dp(10)) })
-        types.chunked(3).forEach { chunk ->
+        types.filterNot { it=="إجازة سنوية" || it=="إجازة بدون مرتب" }.chunked(3).forEach { chunk ->
             val row=LinearLayout(this).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             chunk.forEach { type ->
                 row.addView(Button(this).apply {
@@ -56,7 +56,7 @@ class MainActivity : Activity() {
                     backgroundTintList=android.content.res.ColorStateList.valueOf(when(type) {
                         "إجازة"->green; "تبديل إجازة"->purple; "تأخير"->red; else->cyan
                     })
-                    setOnClickListener { add(type) }
+                    setOnClickListener { if(type=="إجازة") chooseLeaveType() else add(type) }
                 },LinearLayout.LayoutParams(0,dp(52),1f).apply { setMargins(dp(3),0,dp(3),0) })
             }
             root.addView(row)
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun add(type:String) {
+    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun add(type:String) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
         val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
         val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
@@ -447,7 +447,7 @@ class MainActivity : Activity() {
             records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
         )
         val averageHours=if(attendance.attendanceDays>0) attendance.averageMinutesPerDay/60.0 else 0.0
-        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual)) }
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidLeaveDays)) }
             catch(e:Exception) { Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show(); return }
         val message = "المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م\n" +
             "قيمة اليوم: ${"%.2f".format(Locale.US,result.dailyRate)} ج.م\n" +
