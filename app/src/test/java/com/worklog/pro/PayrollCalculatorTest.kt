@@ -1,0 +1,34 @@
+package com.worklog.pro
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PayrollCalculatorTest {
+    @Test
+    fun calculatesConfiguredRatesAndNetPay() {
+        val result = PayrollCalculator.calculate(
+            PayrollInput(
+                monthlySalary = 12000.0, workDaysInMonth = 24, hoursPerWorkDay = 8,
+                lateMinutes = 30, permissionMinutes = 60, overtimeMinutes = 120,
+                bonuses = 50.0, manualDeductions = 10.0
+            )
+        )
+        assertEquals(500.0, result.dailyRate, 0.001)
+        assertEquals(62.5, result.hourlyRate, 0.001)
+        assertEquals(31.25, result.lateDeduction, 0.001)
+        assertEquals(62.5, result.permissionDeduction, 0.001)
+        assertEquals(125.0, result.overtimePay, 0.001)
+        assertEquals(103.75, result.totalDeductions, 0.001)
+        assertEquals(12071.25, result.netExpected, 0.001)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsZeroWorkDays() {
+        PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeMinutes() {
+        PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 26, lateMinutes = -1))
+    }
+}
