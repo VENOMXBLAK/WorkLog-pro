@@ -423,9 +423,44 @@ class MainActivity : Activity() {
 
     private fun exportMenu() {
         AlertDialog.Builder(this).setTitle("اختر نوع التقرير")
-            .setItems(arrayOf("تصدير كل السجلات CSV", "تقرير الشهر الحالي CSV", "تقرير الشهر الحالي PDF")) { _, which ->
-                when(which) { 0 -> export(); 1 -> exportMonthlyReport(); else -> exportMonthlyPdf() }
+            .setItems(arrayOf("تصدير كل السجلات CSV", "تقرير الشهر الحالي CSV", "تقرير الشهر الحالي PDF", "تصدير سجل التعديلات CSV")) { _, which ->
+                when(which) {
+                    0 -> export()
+                    1 -> exportMonthlyReport()
+                    2 -> exportMonthlyPdf()
+                    else -> exportAuditLog()
+                }
             }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun exportAuditLog() {
+        val logs=try { JSONArray(prefs.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
+        if(logs.length()==0) {
+            Toast.makeText(this,"لا يوجد سجل تعديلات لتصديره",Toast.LENGTH_LONG).show()
+            return
+        }
+        csv=buildString {
+            append("التاريخ والوقت,العملية,نوع الحركة,تاريخ الحركة,رقم الحركة,تفاصيل\\n")
+            val formatter=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US)
+            for(i in 0 until logs.length()) {
+                val item=logs.getJSONObject(i)
+                val fields=listOf(
+                    formatter.format(Date(item.optLong("at"))),
+                    item.optString("action"),
+                    item.optString("type"),
+                    item.optString("date"),
+                    item.optString("id"),
+                    item.optString("extra")
+                )
+                append(fields.joinToString(",") { "\\"" + it.replace("\\"", "\\"\\"") + "\\"" })
+                append("\\n")
+            }
+        }
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="text/csv"
+            putExtra(Intent.EXTRA_TITLE,"WorkLogPro_Audit_Log.csv")
+        },93)
     }
 
     private fun exportMonthlyReport() {
@@ -633,7 +668,7 @@ class MainActivity : Activity() {
         val uri=data?.data?:return
         when(req) {
             92 -> writeMonthlyPdf(uri)
-            88, 91 -> try {
+            88, 91, 93 -> try {
                 contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write("\uFEFF"); it.write(csv) }
                 Toast.makeText(this,"تم حفظ الملف",Toast.LENGTH_LONG).show()
             } catch(_:Exception) { Toast.makeText(this,"تعذر الحفظ",Toast.LENGTH_LONG).show() }
