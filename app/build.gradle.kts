@@ -20,8 +20,8 @@ android {
         applicationId = "com.worklog.pro"
         minSdk = 23
         targetSdk = 35
-        versionCode = 32
-        versionName = "5.0"
+        versionCode = 33
+        versionName = "5.1"
     }
 
     signingConfigs {
