@@ -803,21 +803,31 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("تأكيد الاستعادة")
                 .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
-                    entries.clear(); entries.addAll(restored)
-                    if (obj.has("auditLog")) {
+                    try {
                         val restoredAudit=obj.optJSONArray("auditLog") ?: JSONArray()
                         val safeAudit=JSONArray()
-                        for(i in maxOf(0,restoredAudit.length()-300) until restoredAudit.length()) safeAudit.put(restoredAudit.get(i))
-                        prefs.edit().putString("audit_log",safeAudit.toString()).apply()
+                        for(i in maxOf(0,restoredAudit.length()-300) until restoredAudit.length()) {
+                            val item=restoredAudit.optJSONObject(i) ?: continue
+                            safeAudit.put(item)
+                        }
+                        val committed=prefs.edit()
+                            .putString("entries",serializeEntries(restored))
+                            .putString("audit_log",safeAudit.toString())
+                            .putString("salary",restoredSalary.toString())
+                            .putInt("days",restoredDays)
+                            .putInt("leave",restoredLeave)
+                            .putInt("hours_per_day",restoredHours)
+                            .commit()
+                        if(!committed) throw IllegalStateException("تعذر حفظ النسخة")
+                        entries.clear(); entries.addAll(restored)
+                        salary=restoredSalary; workDays=restoredDays
+                        annualLeave=restoredLeave; hoursPerDay=restoredHours
+                        logAudit("استعادة نسخة احتياطية", restored.firstOrNull() ?: Entry(System.currentTimeMillis(),today(),"استعادة"), "عدد السجلات: " + restored.size)
+                        refresh()
+                        Toast.makeText(this,"تمت استعادة النسخة الاحتياطية",Toast.LENGTH_LONG).show()
+                    } catch(_:Exception) {
+                        Toast.makeText(this,"فشلت الاستعادة؛ بياناتك الحالية لم تتغير",Toast.LENGTH_LONG).show()
                     }
-                    salary=restoredSalary; workDays=restoredDays
-                    annualLeave=restoredLeave; hoursPerDay=restoredHours
-                    save()
-                    logAudit("استعادة نسخة احتياطية", restored.firstOrNull() ?: Entry(System.currentTimeMillis(),today(),"استعادة"), "عدد السجلات: " + restored.size)
-                    prefs.edit().putString("salary",salary.toString()).putInt("days",workDays)
-                        .putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
-                    refresh()
-                    Toast.makeText(this,"تمت استعادة النسخة الاحتياطية",Toast.LENGTH_LONG).show()
                 }.setNegativeButton("إلغاء",null).show()
         } catch(e:Exception) {
             Toast.makeText(this,"ملف النسخة الاحتياطية غير صالح أو تالف؛ لم يتم تغيير بياناتك",Toast.LENGTH_LONG).show()
@@ -1046,7 +1056,19 @@ class MainActivity : Activity() {
     private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0),o.optString("checkIn").takeIf{it.isNotBlank()},o.optString("checkOut").takeIf{it.isNotBlank()}))}}catch(_:Exception){}}
-    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes);put("amount",e.amount);if(e.checkIn!=null)put("checkIn",e.checkIn);if(e.checkOut!=null)put("checkOut",e.checkOut)})};prefs.edit().putString("entries",a.toString()).apply()}
+    private fun serializeEntries(source:List<Entry>):String {
+        val array=JSONArray()
+        source.forEach { e ->
+            array.put(JSONObject().apply {
+                put("id",e.id); put("date",e.date); put("type",e.type)
+                put("note",e.note); put("minutes",e.minutes); put("amount",e.amount)
+                if(e.checkIn!=null) put("checkIn",e.checkIn)
+                if(e.checkOut!=null) put("checkOut",e.checkOut)
+            })
+        }
+        return array.toString()
+    }
+    private fun save(){prefs.edit().putString("entries",serializeEntries(entries)).apply()}
     private fun durationMinutes(start:String,end:String)=AttendanceTimeCalculator.durationMinutes(start,end)
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
