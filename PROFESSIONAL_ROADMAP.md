@@ -27,4 +27,4 @@
 Existing SharedPreferences data under the `worklog` key must remain readable during migration. Never clear old preferences as part of an upgrade.
 
 ## Status
-Core payroll, attendance, leave balance, monthly calendar, editable records, annual summaries, CSV/PDF exports, and JSON backup/restore are implemented. Version 3.0 builds successfully. Version 3.1 adds live monthly dashboard metrics for attendance days, actual work hours, and estimated net pay. Device acceptance testing remains pending; a successful CI build alone is not device acceptance.
+Core payroll, attendance, leave balance, monthly calendar, editable records, annual summaries, CSV/PDF exports, and JSON backup/restore are implemented. Version 3.0 builds successfully. Version 3.1 adds live monthly dashboard metrics for attendance days, actual work hours, and estimated net pay. Version 3.2 disables Android automatic app-data backup; the in-app JSON backup and restore remain available. Device acceptance testing remains pending; a successful CI build alone is not device acceptance.
