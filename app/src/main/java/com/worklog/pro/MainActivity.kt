@@ -89,7 +89,7 @@ class MainActivity : Activity() {
 
     private fun add(type:String) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
-        val note=EditText(this).apply { hint=if(type=="حضور وانصراف") "وقت الحضور والانصراف (مثال 09:00 - 17:00)" else "ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
+        val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
         val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val amount=EditText(this).apply { hint="المبلغ بالجنيه"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
         var checkIn:String?=null
@@ -130,11 +130,17 @@ class MainActivity : Activity() {
             .setPositiveButton("حفظ") { _,_ ->
                 val minutes=mins.text.toString().toIntOrNull()?.coerceAtLeast(0)?:0
                 val value=amount.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0)?:0.0
-                if(type=="حضور وانصراف" && (checkIn==null || checkOut==null)) {
-                    Toast.makeText(this,"اختار وقت الحضور والانصراف أولًا",Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                entries.add(0,Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),minutes,value,checkIn,checkOut))
+                val attendanceMinutes = if(type=="حضور وانصراف") {
+                    if(checkIn==null || checkOut==null) {
+                        Toast.makeText(this,"اختار وقت الحضور والانصراف أولًا",Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    durationMinutes(checkIn!!,checkOut!!) ?: run {
+                        Toast.makeText(this,"وقت الحضور والانصراف لازم يكونوا مختلفين",Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                } else minutes
+                entries.add(0,Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),attendanceMinutes,value,checkIn,checkOut))
                 save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show()
             }.setNegativeButton("إلغاء",null).show()
     }
@@ -155,7 +161,10 @@ class MainActivity : Activity() {
             val row=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             val info=LinearLayout(this).apply { orientation=1 }
             info.addView(t(e.type,15,white,true))
-            info.addView(t(e.date+(if(e.minutes>0) " • ${e.minutes} دقيقة" else "")+
+            info.addView(t(e.date+
+                (if(e.checkIn!=null) " • حضور ${e.checkIn}" else "")+
+                (if(e.checkOut!=null) " • انصراف ${e.checkOut}" else "")+
+                (if(e.minutes>0) " • ${if(e.type=="حضور وانصراف") "مدة العمل" else "المدة"} ${e.minutes} دقيقة" else "")+
                 (if(e.amount>0) " • ${"%.2f".format(Locale.US,e.amount)} ج.م" else "")+
                 (if(e.note.isNotBlank()) " • "+e.note else ""),12,muted))
             row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
@@ -417,6 +426,16 @@ class MainActivity : Activity() {
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0),o.optString("checkIn").takeIf{it.isNotBlank()},o.optString("checkOut").takeIf{it.isNotBlank()}))}}catch(_:Exception){}}
     private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes);put("amount",e.amount);if(e.checkIn!=null)put("checkIn",e.checkIn);if(e.checkOut!=null)put("checkOut",e.checkOut)})};prefs.edit().putString("entries",a.toString()).apply()}
+    private fun durationMinutes(start:String,end:String):Int? {
+        return try {
+            val a=start.split(":"); val b=end.split(":")
+            if(a.size!=2 || b.size!=2) return null
+            val from=a[0].toInt()*60+a[1].toInt()
+            val to=b[0].toInt()*60+b[1].toInt()
+            if(from !in 0..1439 || to !in 0..1439 || from==to) return null
+            (if(to>from) to-from else to+1440-from)
+        } catch(_:Exception) { null }
+    }
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
     private fun monthKey()=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
