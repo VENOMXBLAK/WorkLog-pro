@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         }
         val head=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
         val labels=LinearLayout(this).apply { orientation=1 }
-        labels.addView(t("سجل الشغل Pro",27,white,true)); labels.addView(t("مدير الحضور والإجازات الشخصي",13,muted))
+        labels.addView(t("WORKLOG PRO",22,cyan,true)); labels.addView(t("إدارة الحضور والوقت والراتب",13,muted))
         head.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         head.addView(actionButton("الإعدادات",0xFF1E293B.toInt()) { settings() })
         root.addView(head)
@@ -107,13 +107,11 @@ class MainActivity : Activity() {
         activeTypes.filterNot { it=="إجازة سنوية" || it=="إجازة بدون مرتب" }.chunked(3).forEach { chunk ->
             val row=LinearLayout(this).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             chunk.forEach { type ->
-                row.addView(Button(this).apply {
-                    text=type; textSize=12f; isAllCaps=false; setTextColor(bg)
-                    backgroundTintList=android.content.res.ColorStateList.valueOf(when(type) {
-                        "إجازة"->green; "تبديل إجازة"->purple; "تأخير"->red; else->cyan
-                    })
-                    setOnClickListener { if(type=="إجازة") chooseLeaveType() else add(type) }
-                },LinearLayout.LayoutParams(0,dp(52),1f).apply { setMargins(dp(3),0,dp(3),0) })
+                row.addView(actionButton(type,when(type) {
+                    "إجازة"->0xFF14532D.toInt(); "تبديل إجازة"->0xFF312E81.toInt()
+                    "تأخير"->0xFF7F1D1D.toInt(); else->0xFF164E63.toInt()
+                }) { if(type=="إجازة") chooseLeaveType() else add(type) },
+                    LinearLayout.LayoutParams(0,dp(54),1f).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) })
             }
             root.addView(row)
         }
