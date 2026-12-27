@@ -783,10 +783,11 @@ class MainActivity : Activity() {
                 val checkOut=item.optString("checkOut").takeIf { it.isNotBlank() }
                 if((checkIn==null)!=(checkOut==null)) throw IllegalArgumentException("أوقات حضور غير مكتملة")
                 if(checkIn!=null) {
-                    if(!timePattern.matches(checkIn) || !timePattern.matches(checkOut!!)) {
+                    val endTime=checkOut ?: throw IllegalArgumentException("وقت الانصراف غير موجود")
+                    if(!timePattern.matches(checkIn) || !timePattern.matches(endTime)) {
                         throw IllegalArgumentException("تنسيق وقت غير صالح")
                     }
-                    val calculated=durationMinutes(checkIn,checkOut)
+                    val calculated=durationMinutes(checkIn,endTime)
                     if(calculated==null || calculated!=minutes) throw IllegalArgumentException("مدة حضور غير متطابقة")
                 }
                 restored.add(Entry(id,date,type,item.optString("note",""),minutes,amount,checkIn,checkOut))
