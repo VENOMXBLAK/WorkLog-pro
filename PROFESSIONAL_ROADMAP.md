@@ -18,6 +18,7 @@
 - Optional PIN gate using salted PBKDF2 hashes and progressive temporary lockout.
 - Local salary settings, attendance records, and audit history encrypted together using AES-256-GCM with an Android Keystore key.
 - Legacy plaintext work data is removed only after encrypted write/read-back verification.
+- Recovery screen blocks normal use when local decryption fails and allows import of an independently exported backup.
 - Bounded audit history (last 300 entries).
 - Atomic backup restore and all-or-nothing local record loading.
 - Collision-safe record IDs, including same-millisecond creation and clock rollback.
@@ -38,32 +39,35 @@
 - No employer-specific payroll policy is assumed.
 
 ## Data safety boundaries
-- PIN protects app entry; the PIN verifier and retry metadata remain in private SharedPreferences. The PIN is not the encryption key.
+- PIN protects app entry; its verifier and retry metadata remain in private SharedPreferences. PIN is not the encryption key.
 - Work records, salary settings, and audit history are stored in an AES-GCM encrypted payload.
 - The local encrypted payload depends on the Android Keystore key and is not portable to another installation.
 - Password-encrypted portable backups use a separate key derived from the backup password.
 - Audit history is bounded and useful for review, but is not tamper-proof.
-- If the Keystore key is lost or invalidated, local encrypted data may be unreadable. The recovery screen accepts a previously exported backup; it cannot reconstruct data without one.
-- Android backup is disabled for this app. Keep an independent backup in a safe location.
-- A successful CI build is not proof of device-level correctness.
+- If the Keystore key is lost or invalidated, local encrypted data may be unreadable. The recovery screen cannot reconstruct data without a previously exported backup.
+- Android backup is disabled. Keep independent backups outside the phone.
+- CI success does not prove device-level correctness.
 
-## Release status — 5.0
+## Version 5.0 build and signing
 - App version: 5.0 (versionCode 32).
-- Latest CI run: [Build 5.0](https://github.com/VENOMXBLAK/WorkLog-pro/actions/runs/52171491703).
-- Debug APK artifact: `WorkLog-Pro-APK` (about 904 KB); artifact expires 2027-03-27.
-- CI completed `testDebugUnitTest` and `assembleDebug` successfully.
-- The in-app recovery screen blocks normal use when local decryption fails instead of silently starting with empty data. A user can import a previously exported backup.
+- CI runs unit tests and builds a Debug APK on each push.
+- The workflow now supports an optional signed Release APK when all four private GitHub Actions Secrets are configured: `WORKLOG_KEYSTORE_BASE64`, `WORKLOG_STORE_PASSWORD`, `WORKLOG_KEY_ALIAS`, and `WORKLOG_KEY_PASSWORD`.
+- Follow [RELEASE_GUIDE_AR.md](RELEASE_GUIDE_AR.md) to create and protect a signing key. Never commit the keystore or passwords.
+- Debug APKs are signed with the CI runner's debug key and should be treated as test builds, not stable update packages.
+- Release APK is not produced until the owner supplies a persistent signing key through repository secrets.
 
-## Required device acceptance tests before production use
-1. Install over the prior version without clearing app data; verify salary, settings, records, and audit history remain.
-2. Export a normal JSON backup and a password-encrypted backup; store copies outside the phone.
-3. Import each backup and compare record counts, dates, notes, salary settings, and payroll totals.
-4. Try a wrong backup password and a malformed backup; verify existing data remains unchanged.
-5. Enable PIN, enter incorrect PINs through each lockout threshold, then verify correct PIN unlocks after the lock expires.
-6. Force-stop and reopen the app; verify data persists and PIN relocks according to settings.
-7. Test on the actual target phone after OS/app updates. Do not clear app data or uninstall until a backup has been verified.
+## Device acceptance tests still required
+1. Install over the previous app without clearing data; verify salary, settings, records, and audit history.
+2. Export both ordinary JSON and password-encrypted backups to storage outside the app.
+3. Import each backup and compare records, dates, notes, settings, and payroll totals.
+4. Try a wrong backup password and malformed backup; verify existing data is unchanged.
+5. Test PIN lockout thresholds and unlock after each timeout.
+6. Force-stop and reopen; verify persistence and PIN relock.
+7. Test after Android/app updates on the actual target phone. Do not clear app data or uninstall until a backup has been verified.
 
-## Next development gate
-- Complete the device acceptance checklist above.
-- Review payroll calculations against real examples and the user's actual workplace policy.
-- Only then prepare a production/release-signed build. The current CI artifact is a debug APK, not a signed production release.
+## Production readiness gate
+- Configure and retain the user's private signing key.
+- Build and verify the signed Release APK.
+- Complete the device acceptance tests above.
+- Compare payroll results against real examples and the actual workplace policy.
+- Only then treat the app as production-ready.
