@@ -5,11 +5,11 @@ package com.worklog.pro
  * Prefixes an apostrophe when the first non-whitespace character could start a formula.
  */
 object CsvFieldEncoder {
-    private val formulaPrefixes = setOf('=', '+', '-', '@', '\\t', '\\r', '\\n')
+    private val formulaPrefixes = setOf('=', '+', '-', '@', '\t', '\r', '\n')
 
     fun encode(value: String): String {
         val firstMeaningful = value.firstOrNull { !it.isWhitespace() }
-        val safeValue = if (firstMeaningful in formulaPrefixes) "'$" + "value" else value
-        return "\\\"" + safeValue.replace("\\\"", "\\\"\\\"") + "\\\""
+        val safeValue = if (firstMeaningful in formulaPrefixes) "'" + value else value
+        return "\"" + safeValue.replace("\"", "\"\"") + "\""
     }
 }
