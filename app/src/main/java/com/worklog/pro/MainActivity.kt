@@ -128,6 +128,7 @@ class MainActivity : Activity() {
         list=LinearLayout(this).apply { orientation=1 }; root.addView(list)
         root.addView(Button(this).apply { text="تصدير التقارير"; isAllCaps=false; setOnClickListener { exportMenu() } })
         root.addView(Button(this).apply { text="النسخ الاحتياطي والاستعادة"; isAllCaps=false; setOnClickListener { backupMenu() } })
+        root.addView(Button(this).apply { text="سجل التعديلات والحذف"; isAllCaps=false; setOnClickListener { showAuditLog() } })
         root.addView(t("يتم حفظ بياناتك على الهاتف دون إنترنت.",12,muted).apply { setPadding(0,dp(12),0,0) })
         refresh()
     }
@@ -192,7 +193,9 @@ class MainActivity : Activity() {
                         return@setPositiveButton
                     }
                 } else minutes
-                entries.add(0,Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),attendanceMinutes,value,checkIn,checkOut))
+                val created = Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),attendanceMinutes,value,checkIn,checkOut)
+                entries.add(0,created)
+                logAudit("إضافة", created)
                 save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show()
             }.setNegativeButton("إلغاء",null).show()
     }
@@ -248,7 +251,11 @@ class MainActivity : Activity() {
                         }.setNegativeButton("إلغاء",null).show()
                 }
                 "تعديل وقت الحضور والانصراف" -> editAttendanceTimes(e)
-                "حذف" -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
+                "حذف" -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->
+                    entries.removeAll{it.id==e.id}
+                    logAudit("حذف", e)
+                    save();refresh()
+                }.setNegativeButton("إلغاء",null).show()
             }
         }.setNegativeButton("إلغاء",null).show()
     }
@@ -272,7 +279,50 @@ class MainActivity : Activity() {
             },end.first,end.second,true).show()
         },start.first,start.second,true).show()
     }
-    private fun replace(old:Entry,new:Entry) { val i=entries.indexOfFirst{it.id==old.id}; if(i>=0)entries[i]=new;save();refresh() }
+    private fun replace(old:Entry,new:Entry) {
+        val i=entries.indexOfFirst{it.id==old.id}
+        if(i>=0) {
+            entries[i]=new
+            logAudit("تعديل", new, "قبل: " + old.type + " • بعد: " + new.type)
+        }
+        save();refresh()
+    }
+
+    private fun logAudit(action:String, entry:Entry, extra:String="") {
+        try {
+            val logs=JSONArray(prefs.getString("audit_log","[]"))
+            logs.put(JSONObject().apply {
+                put("at",System.currentTimeMillis())
+                put("action",action)
+                put("date",entry.date)
+                put("type",entry.type)
+                put("id",entry.id)
+                put("extra",if(extra.isBlank()) entry.note else extra)
+            })
+            val bounded=JSONArray()
+            val start=(logs.length()-300).coerceAtLeast(0)
+            for(i in start until logs.length()) bounded.put(logs.getJSONObject(i))
+            prefs.edit().putString("audit_log",bounded.toString()).apply()
+        } catch (_:Exception) { }
+    }
+
+    private fun showAuditLog() {
+        val logs=try { JSONArray(prefs.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
+        if(logs.length()==0) {
+            AlertDialog.Builder(this).setTitle("سجل التعديلات").setMessage("لا توجد تعديلات أو عمليات مسجلة حتى الآن.")
+                .setPositiveButton("إغلاق",null).show()
+            return
+        }
+        val formatter=SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault())
+        val lines=(logs.length()-1 downTo 0).joinToString("\n\n") { i ->
+            val item=logs.getJSONObject(i)
+            val whenText=formatter.format(Date(item.optLong("at")))
+            whenText + "\n" + item.optString("action") + " • " + item.optString("type") + " • " + item.optString("date") +
+                (item.optString("extra").takeIf { it.isNotBlank() }?.let { "\n" + it } ?: "")
+        }
+        AlertDialog.Builder(this).setTitle("سجل التعديلات • آخر " + logs.length() + " عملية")
+            .setMessage(lines).setPositiveButton("إغلاق",null).show()
+    }
 
     private fun settings() {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(20),0,dp(20),0) }
@@ -524,6 +574,7 @@ class MainActivity : Activity() {
             })
         }
         rootJson.put("entries",array)
+        rootJson.put("auditLog",JSONArray(prefs.getString("audit_log","[]")))
         backupJson=rootJson.toString(2)
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
@@ -558,11 +609,13 @@ class MainActivity : Activity() {
                 .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
                     entries.clear(); entries.addAll(restored)
+                    if (obj.has("auditLog")) prefs.edit().putString("audit_log",obj.optJSONArray("auditLog")?.toString() ?: "[]").apply()
                     salary=obj.optDouble("salary",salary).coerceAtLeast(0.0)
                     workDays=obj.optInt("workDays",workDays).coerceAtLeast(1)
                     annualLeave=obj.optInt("annualLeave",annualLeave).coerceAtLeast(0)
                     hoursPerDay=obj.optInt("hoursPerDay",hoursPerDay).coerceIn(1,24)
                     save()
+                    logAudit("استعادة نسخة احتياطية", restored.firstOrNull() ?: Entry(System.currentTimeMillis(),today(),"استعادة"), "عدد السجلات: " + restored.size)
                     prefs.edit().putString("salary",salary.toString()).putInt("days",workDays)
                         .putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
                     refresh()
