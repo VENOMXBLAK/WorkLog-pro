@@ -462,14 +462,34 @@ class MainActivity : Activity() {
             .setPositiveButton("فتح", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val now = System.currentTimeMillis()
+                val lockUntil = prefs.getLong("pin_lock_until", 0L)
+                val remaining = PinAttemptPolicy.remainingMillis(lockUntil, now)
+                if (remaining > 0L) {
+                    pin.text.clear()
+                    pin.error = "التطبيق مقفول مؤقتًا. حاول بعد ${(remaining + 999L) / 1000L} ثانية"
+                    return@setOnClickListener
+                }
                 val salt = prefs.getString("pin_salt", "").orEmpty()
                 val expected = prefs.getString("pin_hash", "").orEmpty()
                 if (PinSecurity.verify(pin.text.toString(), salt, expected)) {
+                    prefs.edit().remove("pin_failed_attempts").remove("pin_lock_until").apply()
                     dialog.dismiss()
                     ui()
                 } else {
+                    val attempts = prefs.getInt("pin_failed_attempts", 0) + 1
+                    val duration = PinAttemptPolicy.lockDurationMillis(attempts)
+                    val editor = prefs.edit().putInt("pin_failed_attempts", attempts)
+                    if (duration > 0L) {
+                        editor.putLong("pin_lock_until", now + duration)
+                    }
+                    editor.apply()
                     pin.text.clear()
-                    pin.error = "الرقم السري غير صحيح"
+                    pin.error = if (duration > 0L) {
+                        "محاولات كثيرة. تم قفل التطبيق مؤقتًا لمدة ${duration / 1000L} ثانية"
+                    } else {
+                        "الرقم السري غير صحيح"
+                    }
                 }
             }
         }
