@@ -12,7 +12,8 @@ data class PayrollInput(
     val bonuses: Double = 0.0,
     val manualDeductions: Double = 0.0,
     val unpaidLeaveDays: Int = 0,
-    val absentDays: Int = 0
+    val absentDays: Int = 0,
+    val halfDays: Int = 0
 )
 
 data class PayrollResult(
@@ -26,6 +27,7 @@ data class PayrollResult(
     val manualDeductions: Double,
     val unpaidLeaveDeduction: Double,
     val absenceDeduction: Double,
+    val halfDayDeduction: Double,
     val totalDeductions: Double,
     val netExpected: Double
 )
@@ -41,6 +43,7 @@ object PayrollCalculator {
         }
         require(input.unpaidLeaveDays >= 0) { "Unpaid leave days cannot be negative" }
         require(input.absentDays >= 0) { "Absent days cannot be negative" }
+        require(input.halfDays >= 0) { "Half days cannot be negative" }
         require(input.bonuses >= 0.0 && input.manualDeductions >= 0.0) {
             "Bonuses and deductions cannot be negative"
         }
@@ -54,13 +57,14 @@ object PayrollCalculator {
         val manual = money(input.manualDeductions)
         val unpaidLeave = money(daily * input.unpaidLeaveDays)
         val absence = money(daily * input.absentDays)
-        val deductions = money(late + permission + manual + unpaidLeave + absence)
+        val halfDay = money(daily * 0.5 * input.halfDays)
+        val deductions = money(late + permission + manual + unpaidLeave + absence + halfDay)
         val net = money((input.monthlySalary + overtime + bonus - deductions).coerceAtLeast(0.0))
         return PayrollResult(
             dailyRate = money(daily), hourlyRate = money(hourly), minuteRate = money(minute),
             lateDeduction = late, permissionDeduction = permission, overtimePay = overtime,
             bonuses = bonus, manualDeductions = manual, unpaidLeaveDeduction = unpaidLeave,
-            absenceDeduction = absence, totalDeductions = deductions, netExpected = net
+            absenceDeduction = absence, halfDayDeduction = halfDay, totalDeductions = deductions, netExpected = net
         )
     }
     private fun money(value: Double): Double = (value * 100.0).roundToLong() / 100.0
