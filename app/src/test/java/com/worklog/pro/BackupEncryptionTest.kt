@@ -43,4 +43,14 @@ class BackupEncryptionTest {
     fun rejectsShortPassword() {
         BackupEncryption.encrypt("data", "short")
     }
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsExtremelyLongPassword() {
+        BackupEncryption.encrypt("data", "x".repeat(1025))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOversizedPlaintextBackup() {
+        BackupEncryption.encrypt("x".repeat(BackupEncryption.MAX_PLAINTEXT_BACKUP_BYTES + 1), "safe-pass-123")
+    }
+
 }
