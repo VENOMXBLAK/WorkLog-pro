@@ -45,6 +45,6 @@
 - Device acceptance testing remains pending; CI success is not proof of device-level correctness.
 
 ## Release status
-- Current app version: 4.7 (versionCode 29).
+- Current app version: 4.9 (versionCode 31).
 - GitHub Actions workflow runs `testDebugUnitTest` and `assembleDebug`.
 - Continue with device acceptance testing, backup/restore testing, and review of real payroll examples before treating the app as production-ready.
