@@ -390,10 +390,6 @@ class MainActivity : Activity() {
                     parsedLeave==null || parsedLeave !in 0..365 -> l.error="رصيد الإجازة يجب أن يكون من 0 إلى 365"
                     parsedHours==null || parsedHours !in 1..24 -> h.error="ساعات العمل يجب أن تكون من 1 إلى 24"
                     else -> {
-                        salary=parsedSalary
-                        workDays=parsedDays
-                        annualLeave=parsedLeave
-                        hoursPerDay=parsedHours
                         val saved = secureStore.putAll(mapOf(
                             "salary" to parsedSalary.toString(),
                             "days" to parsedDays,
@@ -404,6 +400,10 @@ class MainActivity : Activity() {
                             Toast.makeText(this,"تعذر حفظ الإعدادات المشفرة. لم يتم اعتماد التغييرات.",Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
+                        salary=parsedSalary
+                        workDays=parsedDays
+                        annualLeave=parsedLeave
+                        hoursPerDay=parsedHours
                         val updatedSettings=settingsSnapshot()
                         if(previousSettings!=updatedSettings) logSettingsAudit(previousSettings,updatedSettings)
                         refresh()
@@ -753,7 +753,7 @@ class MainActivity : Activity() {
             })
         }
         rootJson.put("entries",array)
-        rootJson.put("auditLog",JSONArray(secureStore.getString("audit_log","[]"))
+        rootJson.put("auditLog",JSONArray(secureStore.getString("audit_log","[]")))
         return rootJson.toString(2)
     }
 
