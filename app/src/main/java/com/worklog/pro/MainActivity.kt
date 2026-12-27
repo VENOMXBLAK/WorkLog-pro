@@ -402,6 +402,9 @@ class MainActivity : Activity() {
         for(m in 1..12) {
             val key=String.format(Locale.US,"%s-%02d",selectedYear,m)
             val records=yearRecords.filter { it.date.startsWith(key) }
+            val attendance=AttendanceSummaryCalculator.summarize(
+                records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
+            )
             val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
             val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
             val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
@@ -410,6 +413,10 @@ class MainActivity : Activity() {
             val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions)) } catch(_:Exception) { null }
             if(records.isNotEmpty()) {
                 lines.append("\n${String.format(Locale.US,"%02d",m)}: ${records.size} حركة")
+                if(attendance.attendanceDays>0) {
+                    lines.append(" • حضور ${attendance.attendanceDays} يوم")
+                    lines.append(" • ساعات فعلية ${"%.2f".format(Locale.US,attendance.totalMinutes/60.0)}")
+                }
                 if(result!=null) {
                     lines.append(" • صافي متوقع ${"%.2f".format(Locale.US,result.netExpected)} ج.م")
                     netTotal+=result.netExpected
@@ -430,6 +437,10 @@ class MainActivity : Activity() {
         val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
         val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
         val manual=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
+        val attendance=AttendanceSummaryCalculator.summarize(
+            records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
+        )
+        val averageHours=if(attendance.attendanceDays>0) attendance.averageMinutesPerDay/60.0 else 0.0
         val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual)) }
             catch(e:Exception) { Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show(); return }
         val message = "المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م\n" +
@@ -440,6 +451,9 @@ class MainActivity : Activity() {
             "الإضافي: $overtime دقيقة — إضافة ${"%.2f".format(Locale.US,result.overtimePay)} ج.م\n" +
             "المكافآت: ${"%.2f".format(Locale.US,result.bonuses)} ج.م\n" +
             "الخصومات اليدوية: ${"%.2f".format(Locale.US,result.manualDeductions)} ج.م\n" +
+            "أيام الحضور المسجلة: ${attendance.attendanceDays} يوم\n" +
+            "إجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,attendance.totalMinutes/60.0)} ساعة\n" +
+            "متوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,averageHours)} ساعة\n" +
             "إجمالي الخصومات: ${"%.2f".format(Locale.US,result.totalDeductions)} ج.م\n" +
             "صافي المرتب المتوقع: ${"%.2f".format(Locale.US,result.netExpected)} ج.م\n\n" +
             "الحساب مبني على سجلات الشهر المعروض فقط."
