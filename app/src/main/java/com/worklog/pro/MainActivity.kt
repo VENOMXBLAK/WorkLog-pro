@@ -130,12 +130,25 @@ class MainActivity : Activity() {
     }
 
     private fun menu(e:Entry) {
-        AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(arrayOf("تعديل النوع","تعديل التاريخ","تعديل الملاحظة","حذف")) { _,n ->
+        AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(arrayOf("تعديل النوع","تعديل التاريخ","تعديل الملاحظة","تعديل المدة أو المبلغ","حذف")) { _,n ->
             when(n) {
                 0 -> AlertDialog.Builder(this).setItems(types.toTypedArray()) { _,i -> replace(e,e.copy(type=types[i])) }.show()
                 1 -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
                 2 -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
-                3 -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
+                3 -> {
+                    val box=LinearLayout(this).apply { orientation=1; setPadding(dp(16),0,dp(16),0) }
+                    val mins=input("المدة بالدقائق",e.minutes.toString())
+                    val amount=input("المبلغ بالجنيه",e.amount.toString())
+                    box.addView(mins); box.addView(amount)
+                    AlertDialog.Builder(this).setTitle("تعديل القيم").setView(box)
+                        .setPositiveButton("حفظ"){_,_->
+                            val mm=mins.text.toString().toIntOrNull()
+                            val aa=amount.text.toString().toDoubleOrNull()
+                            if(mm==null || mm<0 || aa==null || aa<0) Toast.makeText(this,"أدخل أرقامًا صحيحة غير سالبة",Toast.LENGTH_LONG).show()
+                            else replace(e,e.copy(minutes=mm,amount=aa))
+                        }.setNegativeButton("إلغاء",null).show()
+                }
+                4 -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
             }
         }.setNegativeButton("إلغاء",null).show()
     }
