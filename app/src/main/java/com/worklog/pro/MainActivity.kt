@@ -770,7 +770,7 @@ class MainActivity : Activity() {
                 val date=item.getString("date")
                 val type=item.getString("type")
                 val parsedDate=dateFormat.parse(date)
-                if(parsedDate==null || dateFormat.format(parsedDate)!=date || type.isBlank()) {
+                if(parsedDate==null || dateFormat.format(parsedDate)!=date || type !in types) {
                     throw IllegalArgumentException("سجل غير صالح")
                 }
                 val id=item.optLong("id",System.currentTimeMillis()+i)
@@ -840,7 +840,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this,if(req==94) "تم إنشاء نسخة مشفرة" else "تم إنشاء النسخة الاحتياطية",Toast.LENGTH_LONG).show()
             } catch(_:Exception) { Toast.makeText(this,"تعذر إنشاء النسخة",Toast.LENGTH_LONG).show() }
             90 -> try {
-                val content=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                val content=contentResolver.openInputStream(uri)?.use { BackupFileReader.readUtf8(it) } ?: throw IllegalArgumentException("ملف النسخة فارغ")
                 restoreBackupFile(content)
             } catch(_:Exception) { Toast.makeText(this,"تعذر قراءة ملف النسخة",Toast.LENGTH_LONG).show() }
         }
