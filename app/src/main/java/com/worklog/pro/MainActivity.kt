@@ -33,10 +33,27 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout; private lateinit var list: LinearLayout
     private lateinit var summary: TextView; private lateinit var monthText: TextView
 
+    private var relockOnResume = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         load()
         if (prefs.getString("pin_hash", null).isNullOrBlank()) ui() else showPinUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!prefs.getString("pin_hash", null).isNullOrBlank()) {
+            relockOnResume = true
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (relockOnResume && !prefs.getString("pin_hash", null).isNullOrBlank()) {
+            relockOnResume = false
+            showPinUnlock()
+        }
     }
 
     private fun ui() {
