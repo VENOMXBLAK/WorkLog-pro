@@ -321,7 +321,7 @@ class MainActivity : Activity() {
             canvas=page!!.canvas
             canvas!!.drawColor(android.graphics.Color.WHITE)
             y=margin
-            val header=StaticLayout.Builder.obtain("WorkLog Pro",0,12,titlePaint,contentWidth).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(false).build()
+            val header=StaticLayout.Builder.obtain("WorkLog Pro",0,"WorkLog Pro".length,titlePaint,contentWidth).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(false).build()
             canvas!!.save(); canvas!!.translate(margin,y); header.draw(canvas!!); canvas!!.restore()
             y+=header.height+8f
             canvas!!.drawLine(margin,y,pageWidth-margin,y,accent); y+=20f
