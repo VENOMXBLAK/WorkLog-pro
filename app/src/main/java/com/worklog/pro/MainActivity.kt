@@ -315,7 +315,7 @@ class MainActivity : Activity() {
                 put("date",SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))
                 put("type","إعدادات العمل")
                 put("id",0)
-                put("extra","قبل: $before\\nبعد: $after")
+                put("extra","قبل: $before\nبعد: $after")
             })
             val bounded=JSONArray()
             val start=(logs.length()-300).coerceAtLeast(0)
