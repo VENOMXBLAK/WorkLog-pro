@@ -104,8 +104,10 @@ class EncryptedWorkLogStore(
             val serialized = loaded.toString()
             val previousEncrypted = encrypted
             val encryptedValue = cipher.encrypt(serialized)
-            check(preferences.edit().putString(ENCRYPTED_KEY, encryptedValue).commit()) {
-                "Could not save encrypted local data"
+            val migrationWriteSucceeded = preferences.edit().putString(ENCRYPTED_KEY, encryptedValue).commit()
+            if (!migrationWriteSucceeded) {
+                restoreEncryptedValue(previousEncrypted)
+                throw IllegalStateException("Could not save encrypted local data")
             }
             val decrypted = try {
                 cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
@@ -176,8 +178,11 @@ class EncryptedWorkLogStore(
             change(updated)
             previousEncrypted = preferences.getString(ENCRYPTED_KEY, null)
             val encrypted = cipher.encrypt(updated.toString())
-            if (!preferences.edit().putString(ENCRYPTED_KEY, encrypted).commit()) return false
             writeAttempted = true
+            if (!preferences.edit().putString(ENCRYPTED_KEY, encrypted).commit()) {
+                restoreEncryptedValue(previousEncrypted)
+                return false
+            }
             val decrypted = cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
             if (decrypted != updated.toString()) {
                 restoreEncryptedValue(previousEncrypted)
