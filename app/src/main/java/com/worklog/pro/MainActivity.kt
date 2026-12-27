@@ -512,7 +512,7 @@ class MainActivity : Activity() {
                     item.optString("id"),
                     item.optString("extra")
                 )
-                append(fields.joinToString(",") { quote + it.replace(quote,quote+quote) + quote })
+                append(fields.joinToString(",") { CsvFieldEncoder.encode(it) })
                 append(10.toChar())
             }
         }
@@ -552,8 +552,9 @@ class MainActivity : Activity() {
             }
             append("\nالتاريخ,نوع الحركة,وقت الحضور,وقت الانصراف,المدة بالدقائق,المبلغ,ملاحظات\n")
             records.forEach { e ->
-                val safeNote=e.note.replace("\"", "\"\"")
-                append("\"${e.date}\",\"${e.type}\",\"${e.checkIn.orEmpty()}\",\"${e.checkOut.orEmpty()}\",${e.minutes},${e.amount},\"$safeNote\"\n")
+                val fields=listOf(e.date,e.type,e.checkIn.orEmpty(),e.checkOut.orEmpty(),e.minutes.toString(),e.amount.toString(),e.note)
+                append(fields.map { CsvFieldEncoder.encode(it) }.joinToString(","))
+                append(10.toChar())
             }
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="text/csv"; putExtra(Intent.EXTRA_TITLE,"تقرير_${month}.csv") },91)
@@ -652,8 +653,9 @@ class MainActivity : Activity() {
         csv = buildString {
             append("التاريخ,نوع الحركة,وقت الحضور,وقت الانصراف,المدة بالدقائق,المبلغ,ملاحظات\n")
             entries.sortedBy { it.date }.forEach { e ->
-                val safeNote = e.note.replace("\"", "\"\"")
-                append("\"${e.date}\",\"${e.type}\",\"${e.checkIn.orEmpty()}\",\"${e.checkOut.orEmpty()}\",${e.minutes},${e.amount},\"$safeNote\"\n")
+                val fields=listOf(e.date,e.type,e.checkIn.orEmpty(),e.checkOut.orEmpty(),e.minutes.toString(),e.amount.toString(),e.note)
+                append(fields.map { CsvFieldEncoder.encode(it) }.joinToString(","))
+                append(10.toChar())
             }
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"سجل_الشغل.csv") },88)
