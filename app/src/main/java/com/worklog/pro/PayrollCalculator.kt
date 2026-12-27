@@ -35,7 +35,7 @@ data class PayrollResult(
 /** Personal payroll engine. Employer-specific policies are never assumed. */
 object PayrollCalculator {
     fun calculate(input: PayrollInput): PayrollResult {
-        require(input.monthlySalary >= 0.0) { "Monthly salary cannot be negative" }
+        require(input.monthlySalary.isFinite() && input.monthlySalary >= 0.0) { "Monthly salary must be finite and non-negative" }
         require(input.workDaysInMonth > 0) { "Work days must be greater than zero" }
         require(input.hoursPerWorkDay > 0) { "Work hours must be greater than zero" }
         require(input.lateMinutes >= 0 && input.permissionMinutes >= 0 && input.overtimeMinutes >= 0) {
@@ -44,9 +44,7 @@ object PayrollCalculator {
         require(input.unpaidLeaveDays >= 0) { "Unpaid leave days cannot be negative" }
         require(input.absentDays >= 0) { "Absent days cannot be negative" }
         require(input.halfDays >= 0) { "Half days cannot be negative" }
-        require(input.bonuses >= 0.0 && input.manualDeductions >= 0.0) {
-            "Bonuses and deductions cannot be negative"
-        }
+        require(input.bonuses.isFinite() && input.manualDeductions.isFinite() && input.bonuses >= 0.0 && input.manualDeductions >= 0.0) { "Bonuses and deductions must be finite and non-negative" }
         val daily = input.monthlySalary / input.workDaysInMonth
         val hourly = daily / input.hoursPerWorkDay
         val minute = hourly / 60.0
