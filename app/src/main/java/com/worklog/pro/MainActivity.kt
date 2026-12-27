@@ -174,12 +174,15 @@ class MainActivity : Activity() {
     }
 
     private fun menu(e:Entry) {
-        AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(arrayOf("تعديل النوع","تعديل التاريخ","تعديل الملاحظة","تعديل المدة أو المبلغ","حذف")) { _,n ->
-            when(n) {
-                0 -> AlertDialog.Builder(this).setItems(types.toTypedArray()) { _,i -> replace(e,e.copy(type=types[i])) }.show()
-                1 -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
-                2 -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
-                3 -> {
+        val actions=mutableListOf("تعديل النوع","تعديل التاريخ","تعديل الملاحظة","تعديل المدة أو المبلغ")
+        if(e.type=="حضور وانصراف") actions.add("تعديل وقت الحضور والانصراف")
+        actions.add("حذف")
+        AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(actions.toTypedArray()) { _,n ->
+            when(actions[n]) {
+                "تعديل النوع" -> AlertDialog.Builder(this).setItems(types.toTypedArray()) { _,i -> replace(e,e.copy(type=types[i])) }.show()
+                "تعديل التاريخ" -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
+                "تعديل الملاحظة" -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
+                "تعديل المدة أو المبلغ" -> {
                     val box=LinearLayout(this).apply { orientation=1; setPadding(dp(16),0,dp(16),0) }
                     val mins=input("المدة بالدقائق",e.minutes.toString())
                     val amount=input("المبلغ بالجنيه",e.amount.toString())
@@ -192,9 +195,30 @@ class MainActivity : Activity() {
                             else replace(e,e.copy(minutes=mm,amount=aa))
                         }.setNegativeButton("إلغاء",null).show()
                 }
-                4 -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
+                "تعديل وقت الحضور والانصراف" -> editAttendanceTimes(e)
+                "حذف" -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
             }
         }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun editAttendanceTimes(e:Entry) {
+        fun parts(value:String?):Pair<Int,Int> {
+            val p=value?.split(":")
+            val h=p?.getOrNull(0)?.toIntOrNull()?.coerceIn(0,23) ?: 9
+            val m=p?.getOrNull(1)?.toIntOrNull()?.coerceIn(0,59) ?: 0
+            return h to m
+        }
+        val start=parts(e.checkIn)
+        TimePickerDialog(this,{ _,sh,sm ->
+            val end=parts(e.checkOut)
+            TimePickerDialog(this,{ _,eh,em ->
+                val inTime=String.format(Locale.US,"%02d:%02d",sh,sm)
+                val outTime=String.format(Locale.US,"%02d:%02d",eh,em)
+                val duration=durationMinutes(inTime,outTime)
+                if(duration==null) Toast.makeText(this,"وقت الحضور والانصراف لازم يكونوا مختلفين",Toast.LENGTH_LONG).show()
+                else replace(e,e.copy(checkIn=inTime,checkOut=outTime,minutes=duration))
+            },end.first,end.second,true).show()
+        },start.first,start.second,true).show()
     }
     private fun replace(old:Entry,new:Entry) { val i=entries.indexOfFirst{it.id==old.id}; if(i>=0)entries[i]=new;save();refresh() }
 
