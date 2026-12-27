@@ -14,15 +14,15 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class MainActivity : Activity() {
-    data class Entry(val id: Long, val date: String, val type: String, val note: String = "")
+    data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0)
     private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
     private val entries = mutableListOf<Entry>()
-    private val types = listOf("نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير")
+    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير", "إضافي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
     private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
     private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
     private val white=0xFFF8FAFC.toInt(); private val muted=0xFF94A3B8.toInt()
-    private var salary=0.0; private var annualLeave=21; private var workDays=26
+    private var salary=0.0; private var annualLeave=21; private var workDays=26; private var hoursPerDay=8
     private var month=monthKey(); private var filter="الكل"; private var csv=""
     private lateinit var root: LinearLayout; private lateinit var list: LinearLayout
     private lateinit var summary: TextView; private lateinit var monthText: TextView
@@ -62,6 +62,7 @@ class MainActivity : Activity() {
             root.addView(row)
         }
         root.addView(t("ملخص الشهر",18,white,true).apply { setPadding(0,dp(20),0,dp(8)) })
+        root.addView(Button(this).apply { text="المرتب والحسابات التفصيلية"; isAllCaps=false; setOnClickListener { payroll() } })
         summary=t("",13,white); root.addView(panel().apply { addView(summary) })
         val monthRow=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
         monthText=t(monthTitle(),16,white,true); monthRow.addView(monthText,LinearLayout.LayoutParams(0,-2,1f))
@@ -82,12 +83,17 @@ class MainActivity : Activity() {
     }
 
     private fun add(type:String) {
-        val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
-        AlertDialog.Builder(this).setTitle("تسجيل $type").setMessage("تاريخ اليوم: ${today()}").setView(note)
-            .setPositiveButton("حفظ") { _,_ -> entries.add(0,Entry(System.currentTimeMillis(),today(),type,note.text.toString().trim())); save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show() }
-            .setNegativeButton("إلغاء",null).show()
+        val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
+        val note=EditText(this).apply { hint=if(type=="حضور وانصراف") "وقت الحضور والانصراف (مثال 09:00 - 17:00)" else "ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
+        val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        box.addView(note); if(type=="تأخير" || type=="إذن ساعة" || type=="إضافي") box.addView(mins)
+        AlertDialog.Builder(this).setTitle("تسجيل $type").setMessage("تاريخ اليوم: ${today()}").setView(box)
+            .setPositiveButton("حفظ") { _,_ ->
+                val minutes=mins.text.toString().toIntOrNull()?.coerceAtLeast(0)?:0
+                entries.add(0,Entry(System.currentTimeMillis(),today(),type,note.text.toString().trim(),minutes))
+                save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show()
+            }.setNegativeButton("إلغاء",null).show()
     }
-
     private fun refresh() {
         if (!::summary.isInitialized) return
         monthText.text=monthTitle()
@@ -129,12 +135,14 @@ class MainActivity : Activity() {
         val s=input("المرتب الشهري بالجنيه",if(salary>0)salary.toString() else "")
         val w=input("أيام العمل في الشهر",workDays.toString())
         val l=input("رصيد الإجازة السنوي بالأيام",annualLeave.toString())
-        box.addView(s);box.addView(w);box.addView(l)
+        val h=input("ساعات العمل اليومية",hoursPerDay.toString())
+        box.addView(s);box.addView(w);box.addView(l);box.addView(h)
         AlertDialog.Builder(this).setTitle("إعدادات العمل").setView(box).setPositiveButton("حفظ"){_,_->
             salary=s.text.toString().toDoubleOrNull()?:0.0
             workDays=(w.text.toString().toIntOrNull()?:26).coerceAtLeast(1)
             annualLeave=(l.text.toString().toIntOrNull()?:21).coerceAtLeast(0)
-            prefs.edit().putString("salary",salary.toString()).putInt("days",workDays).putInt("leave",annualLeave).apply()
+            hoursPerDay=(h.text.toString().toIntOrNull()?:8).coerceIn(1,24)
+            prefs.edit().putString("salary",salary.toString()).putInt("days",workDays).putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
             refresh()
         }.setNegativeButton("إلغاء",null).show()
     }
@@ -154,11 +162,29 @@ class MainActivity : Activity() {
     @Deprecated("Document picker")
     override fun onActivityResult(req:Int,res:Int,data:Intent?){super.onActivityResult(req,res,data);if(req==88&&res==RESULT_OK){val uri=data?.data?:return;try{contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write("\uFEFF");it.write(csv)};Toast.makeText(this,"تم حفظ الملف",1).show()}catch(_:Exception){Toast.makeText(this,"تعذر الحفظ",1).show()}}}
 
+    private fun payroll() {
+        val records=monthEntries()
+        val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
+        val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
+        val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime)) }
+            catch(e:Exception) { Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show(); return }
+        val message = "المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م\n" +
+            "قيمة اليوم: ${"%.2f".format(Locale.US,result.dailyRate)} ج.م\n" +
+            "قيمة الساعة: ${"%.2f".format(Locale.US,result.hourlyRate)} ج.م\n" +
+            "التأخير: $late دقيقة — خصم ${"%.2f".format(Locale.US,result.lateDeduction)} ج.م\n" +
+            "الأذونات: $permission دقيقة — خصم ${"%.2f".format(Locale.US,result.permissionDeduction)} ج.م\n" +
+            "الإضافي: $overtime دقيقة — إضافة ${"%.2f".format(Locale.US,result.overtimePay)} ج.م\n" +
+            "إجمالي الخصومات: ${"%.2f".format(Locale.US,result.totalDeductions)} ج.م\n" +
+            "صافي المرتب المتوقع: ${"%.2f".format(Locale.US,result.netExpected)} ج.م\n\n" +
+            "الحساب مبني على سجلات الشهر المعروض فقط."
+        AlertDialog.Builder(this).setTitle("تفاصيل المرتب • ${monthTitle()}").setMessage(message).setPositiveButton("إغلاق",null).show()
+    }
     private fun usedLeave()=entries.count{it.type=="إجازة"&&it.date.startsWith(year())}
     private fun balance()=(annualLeave-usedLeave()).coerceAtLeast(0)
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
-    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note","")))}}catch(_:Exception){}}
-    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note)})};prefs.edit().putString("entries",a.toString()).apply()}
+    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0)))}}catch(_:Exception){}}
+    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes)})};prefs.edit().putString("entries",a.toString()).apply()}
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
     private fun monthKey()=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
