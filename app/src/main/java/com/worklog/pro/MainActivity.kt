@@ -52,6 +52,24 @@ class MainActivity : Activity() {
             row.addView(metric("إجازات مستخدمة",usedLeave().toString(),purple),weight())
             row.addView(metric("رصيد متبقٍ",balance().toString(),green),weight())
             addView(row)
+            val records=monthEntries()
+            val attendance=AttendanceSummaryCalculator.summarize(
+                records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
+            )
+            val late=records.filter { it.type=="تأخير" }.sumOf { it.minutes }
+            val permission=records.filter { it.type=="إذن ساعة" }.sumOf { it.minutes }
+            val overtime=records.filter { it.type=="إضافي" }.sumOf { it.minutes }
+            val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
+            val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
+            val unpaid=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
+            val net=try {
+                PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid)).netExpected
+            } catch(_:Exception) { 0.0 }
+            val stats=LinearLayout(this@MainActivity).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+            stats.addView(metric("أيام الحضور",attendance.attendanceDays.toString(),green),weight())
+            stats.addView(metric("ساعات العمل","%.1f".format(Locale.US,attendance.totalMinutes/60.0),cyan),weight())
+            stats.addView(metric("صافي متوقع","%.0f ج.م".format(Locale.US,net),purple),weight())
+            addView(stats)
         }.also { marginTop(it,dp(16)) })
         root.addView(t("تسجيل حركة جديدة",18,white,true).apply { setPadding(0,dp(20),0,dp(10)) })
         types.filterNot { it=="إجازة سنوية" || it=="إجازة بدون مرتب" }.chunked(3).forEach { chunk ->
