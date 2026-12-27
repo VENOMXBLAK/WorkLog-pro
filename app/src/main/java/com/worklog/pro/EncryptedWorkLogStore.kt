@@ -102,16 +102,25 @@ class EncryptedWorkLogStore(
             }
 
             val serialized = loaded.toString()
+            val previousEncrypted = encrypted
             val encryptedValue = cipher.encrypt(serialized)
             check(preferences.edit().putString(ENCRYPTED_KEY, encryptedValue).commit()) {
                 "Could not save encrypted local data"
             }
-            val decrypted = cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
-            check(decrypted == serialized) { "Encrypted local data verification failed" }
+            val decrypted = try {
+                cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
+            } catch (error: Exception) {
+                restoreEncryptedValue(previousEncrypted)
+                throw error
+            }
+            if (decrypted != serialized) {
+                restoreEncryptedValue(previousEncrypted)
+                throw IllegalStateException("Encrypted local data verification failed")
+            }
             val verified = JSONObject(decrypted)
 
             val cleanup = preferences.edit()
-            LEGACY_KEYS.forEach(cleanup::remove)
+            LEGACY_KEYS.forEach { cleanup.remove(it) }
             check(cleanup.commit()) { "Could not finish secure data migration" }
 
             payload = verified
@@ -160,19 +169,32 @@ class EncryptedWorkLogStore(
     }
 
     private fun update(change: (JSONObject) -> Unit): Boolean {
+        var previousEncrypted: String? = null
+        var writeAttempted = false
         return try {
             val updated = JSONObject(requireReady().toString())
             change(updated)
+            previousEncrypted = preferences.getString(ENCRYPTED_KEY, null)
             val encrypted = cipher.encrypt(updated.toString())
             if (!preferences.edit().putString(ENCRYPTED_KEY, encrypted).commit()) return false
+            writeAttempted = true
             val decrypted = cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
-            if (decrypted != updated.toString()) return false
-            val verified = JSONObject(decrypted)
-            payload = verified
+            if (decrypted != updated.toString()) {
+                restoreEncryptedValue(previousEncrypted)
+                return false
+            }
+            payload = JSONObject(decrypted)
             true
         } catch (_: Exception) {
+            if (writeAttempted) restoreEncryptedValue(previousEncrypted)
             false
         }
+    }
+
+    private fun restoreEncryptedValue(previous: String?) {
+        val editor = preferences.edit()
+        if (previous == null) editor.remove(ENCRYPTED_KEY) else editor.putString(ENCRYPTED_KEY, previous)
+        editor.commit()
     }
 
     private fun requireReady(): JSONObject =
