@@ -841,9 +841,9 @@ class MainActivity : Activity() {
         lines.append("\nإجازات بدون مرتب: ${LeaveBalanceCalculator.unpaidLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
         val yearDayDeductions=AttendanceDeductionCalculator.calculate(yearRecords.map { it.date to it.type },selectedYear)
-        lines.append("\nإجمالي أيام الغياب المسجلة: ${yearRecords.filter { it.type=="غياب" }.map { it.date }.distinct().size} يوم")
-        lines.append("\nإجمالي حركات نصف يوم المحتسبة: ${yearDayDeductions.halfDays} يوم")
-        lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ويخصم الغياب المسجل يدويًا فقط.")
+        lines.append("\nإجمالي أيام الغياب المحتسبة: ${yearDayDeductions.absenceDays} يوم")
+        lines.append("\nإجمالي أيام نصف اليوم المحتسبة: ${yearDayDeductions.halfDays} يوم")
+        lines.append("\nملاحظة: الغياب ونصف اليوم يُخصمان عند تسجيلهما يدويًا، ولا يتم افتراض الغياب تلقائيًا.")
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
     }
 
