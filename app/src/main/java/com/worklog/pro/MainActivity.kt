@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun add(type:String) {
+    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun add(type:String) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
         val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
         val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
