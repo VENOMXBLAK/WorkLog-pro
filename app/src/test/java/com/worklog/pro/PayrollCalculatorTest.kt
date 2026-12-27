@@ -40,6 +40,23 @@ class PayrollCalculatorTest {
         )
     }
 
+    @Test
+    fun deductsHalfDayAtHalfOfDailyRate() {
+        val result = PayrollCalculator.calculate(
+            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, halfDays = 1)
+        )
+        assertEquals(250.0, result.halfDayDeduction, 0.001)
+        assertEquals(250.0, result.totalDeductions, 0.001)
+        assertEquals(11750.0, result.netExpected, 0.001)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeHalfDays() {
+        PayrollCalculator.calculate(
+            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, halfDays = -1)
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroWorkDays() {
         PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 0))
