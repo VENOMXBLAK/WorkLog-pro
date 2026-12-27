@@ -3,6 +3,12 @@ package com.worklog.pro
 import android.app.*
 import android.content.*
 import android.graphics.Typeface
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextDirectionHeuristics
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -249,8 +255,8 @@ class MainActivity : Activity() {
 
     private fun exportMenu() {
         AlertDialog.Builder(this).setTitle("اختر نوع التقرير")
-            .setItems(arrayOf("تصدير كل السجلات", "تقرير الشهر الحالي")) { _, which ->
-                if(which==0) export() else exportMonthlyReport()
+            .setItems(arrayOf("تصدير كل السجلات CSV", "تقرير الشهر الحالي CSV", "تقرير الشهر الحالي PDF")) { _, which ->
+                when(which) { 0 -> export(); 1 -> exportMonthlyReport(); else -> exportMonthlyPdf() }
             }.setNegativeButton("إلغاء",null).show()
     }
 
@@ -282,6 +288,88 @@ class MainActivity : Activity() {
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="text/csv"; putExtra(Intent.EXTRA_TITLE,"تقرير_${month}.csv") },91)
     }
+    private fun exportMonthlyPdf() {
+        if(monthEntries().isEmpty()) { Toast.makeText(this,"لا توجد بيانات في الشهر المحدد",Toast.LENGTH_LONG).show(); return }
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type="application/pdf"
+            putExtra(Intent.EXTRA_TITLE,"تقرير_${month}.pdf")
+        },92)
+    }
+
+    private fun writeMonthlyPdf(uri:android.net.Uri) {
+        val records=monthEntries().sortedBy { it.date }
+        val year=month.substring(0,4)
+        val late=records.filter { it.type=="تأخير" }.sumOf { it.minutes }
+        val permission=records.filter { it.type=="إذن ساعة" }.sumOf { it.minutes }
+        val overtime=records.filter { it.type=="إضافي" }.sumOf { it.minutes }
+        val bonuses=records.filter { it.type=="مكافأة" }.sumOf { it.amount }
+        val manual=records.filter { it.type=="خصم يدوي" }.sumOf { it.amount }
+        val unpaid=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },year)
+        val payroll=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaid)) } catch(_:Exception) { null }
+        val pdf=PdfDocument()
+        val pageWidth=595; val pageHeight=842; val margin=42f; val contentWidth=pageWidth-(margin*2).toInt()
+        val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.rgb(25,38,58); textSize=11f; typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
+        val titlePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.rgb(10,25,45); textSize=20f; typeface=Typeface.create("sans-serif",Typeface.BOLD) }
+        val accent=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.rgb(0,150,180); strokeWidth=2f }
+        var pageNumber=0
+        var page:PdfDocument.Page?=null
+        var canvas:android.graphics.Canvas?=null
+        var y=0f
+        fun startPage() {
+            pageNumber++
+            page=pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create())
+            canvas=page!!.canvas
+            canvas!!.drawColor(android.graphics.Color.WHITE)
+            y=margin
+            val header=StaticLayout.Builder.obtain("WorkLog Pro",0,12,titlePaint,contentWidth).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(false).build()
+            canvas!!.save(); canvas!!.translate(margin,y); header.draw(canvas!!); canvas!!.restore()
+            y+=header.height+8f
+            canvas!!.drawLine(margin,y,pageWidth-margin,y,accent); y+=20f
+        }
+        fun finishPage() { if(page!=null) { val footer=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.GRAY; textSize=9f }; canvas!!.drawText("WorkLog Pro  •  $pageNumber",pageWidth-margin-100,y.coerceAtMost(pageHeight-24f),footer); pdf.finishPage(page!!); page=null; canvas=null } }
+        fun line(value:String, bold:Boolean=false, gap:Float=7f) {
+            val p=if(bold) titlePaint else paint
+            val layout=StaticLayout.Builder.obtain(value,0,value.length,p,contentWidth).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(false).setLineSpacing(2f,1f).build()
+            if(y+layout.height+gap>pageHeight-55f) { finishPage(); startPage() }
+            canvas!!.save(); canvas!!.translate(margin,y); layout.draw(canvas!!); canvas!!.restore()
+            y+=layout.height+gap
+        }
+        try {
+            startPage()
+            line("التقرير الشهري • ${monthTitle()}",true,14f)
+            line("الملخص المالي",true,8f)
+            line("المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م")
+            line("أيام العمل: $workDays  |  ساعات العمل اليومية: $hoursPerDay")
+            line("الإجازة السنوية المستخدمة: ${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },year)} يوم")
+            line("الإجازة بدون مرتب: $unpaid يوم")
+            if(payroll!=null) {
+                line("قيمة اليوم: ${payroll.dailyRate} ج.م  |  قيمة الساعة: ${payroll.hourlyRate} ج.م")
+                line("خصم التأخير: ${payroll.lateDeduction} ج.م  |  خصم الأذونات: ${payroll.permissionDeduction} ج.م")
+                line("الإضافي: ${payroll.overtimePay} ج.م  |  المكافآت: ${payroll.bonuses} ج.م")
+                line("خصم الإجازة بدون مرتب: ${payroll.unpaidLeaveDeduction} ج.م")
+                line("الخصومات اليدوية: ${payroll.manualDeductions} ج.م  |  إجمالي الخصومات: ${payroll.totalDeductions} ج.م")
+                line("صافي المرتب المتوقع: ${payroll.netExpected} ج.م",true,16f)
+            }
+            line("تفاصيل الحركات",true,8f)
+            records.forEach { e ->
+                val details=buildString {
+                    append("${e.date}  •  ${e.type}")
+                    if(e.checkIn!=null) append("  •  حضور ${e.checkIn}")
+                    if(e.checkOut!=null) append("  •  انصراف ${e.checkOut}")
+                    if(e.minutes>0) append("  •  ${e.minutes} دقيقة")
+                    if(e.amount>0) append("  •  ${"%.2f".format(Locale.US,e.amount)} ج.م")
+                    if(e.note.isNotBlank()) append("  •  ${e.note}")
+                }
+                line(details)
+            }
+            finishPage()
+            contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) } ?: throw IllegalStateException("تعذر فتح الملف")
+            Toast.makeText(this,"تم حفظ تقرير PDF بنجاح",Toast.LENGTH_LONG).show()
+        } catch(e:Exception) {
+            Toast.makeText(this,"تعذر إنشاء PDF: ${e.message ?: "خطأ غير معروف"}",Toast.LENGTH_LONG).show()
+        } finally { if(page!=null) finishPage(); pdf.close() }
+    }
+
     private fun export() {
         if(entries.isEmpty()){Toast.makeText(this,"لا توجد بيانات",0).show();return}
         csv = buildString {
@@ -373,6 +461,7 @@ class MainActivity : Activity() {
         if(res!=RESULT_OK) return
         val uri=data?.data?:return
         when(req) {
+            92 -> writeMonthlyPdf(uri)
             88, 91 -> try {
                 contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write("\uFEFF"); it.write(csv) }
                 Toast.makeText(this,"تم حفظ الملف",Toast.LENGTH_LONG).show()
