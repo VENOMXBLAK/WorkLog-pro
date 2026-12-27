@@ -15,7 +15,9 @@
 - CSV exports, monthly PDF report, and audit CSV.
 - JSON backup/restore with validation and bounded input size.
 - Optional password-encrypted portable backup using AES-GCM.
-- Optional PIN gate using salted PBKDF2 hashes.
+- Optional PIN gate using salted PBKDF2 hashes, with progressive temporary lockout after repeated incorrect attempts.
+- Local salary settings, attendance records, and audit history encrypted together with AES-256-GCM using a non-exportable Android Keystore key.
+- Legacy plaintext work data is migrated only after encrypted write/read-back verification; legacy keys are retained until verification succeeds.
 - Bounded audit history (last 300 entries).
 - Atomic backup restore: preferences are committed before in-memory data is replaced.
 - Atomic local record loading: malformed local data is not partially loaded.
@@ -38,8 +40,8 @@
 
 ## Data safety boundaries
 - Existing SharedPreferences values under the `worklog` key remain readable.
-- PIN protects app entry only; local SharedPreferences values are not encrypted at rest.
-- Encrypted backup protects the exported backup file; it does not encrypt the app's local database/preferences.
+- PIN protects app entry; the PIN verifier and retry metadata remain in private SharedPreferences. Work records, salary settings, and audit history are stored in an AES-GCM encrypted payload.
+- Password-encrypted portable backups use a separate key derived from the backup password. The local encrypted payload uses an Android Keystore key and is not portable to another installation.
 - Audit history is bounded and useful for review, but is not tamper-proof.
 - Restore validates the full backup before asking for confirmation and commits replacement values together.
 - Device acceptance testing remains pending; CI success is not proof of device-level correctness.
@@ -48,3 +50,9 @@
 - Current app version: 4.9 (versionCode 31).
 - GitHub Actions workflow runs `testDebugUnitTest` and `assembleDebug`.
 - Continue with device acceptance testing, backup/restore testing, and review of real payroll examples before treating the app as production-ready.
+
+
+## WorkLog Pro 5.0 implementation notes
+- Local data encryption uses AES/GCM/NoPadding with a 256-bit Android Keystore key, a fresh 96-bit IV per encryption, and a 128-bit authentication tag.
+- If local decryption fails, the app blocks access rather than silently replacing encrypted data with defaults. Restore from a previously exported backup if the Keystore key is unavailable.
+- The local encrypted storage path is compile/CI-validated; real-device upgrade, migration, restore, and key-loss behavior still require acceptance testing.
