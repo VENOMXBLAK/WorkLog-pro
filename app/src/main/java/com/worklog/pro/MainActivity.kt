@@ -757,9 +757,14 @@ class MainActivity : Activity() {
         try {
             val obj=JSONObject(jsonText)
             if(obj.optString("format")!="WorkLogProBackup") throw IllegalArgumentException("ملف النسخة غير معروف")
+            val backupVersion=obj.optInt("version",1)
+            if(backupVersion !in 1..1) throw IllegalArgumentException("إصدار نسخة غير مدعوم")
             val array=obj.getJSONArray("entries")
+            if(array.length()>100_000) throw IllegalArgumentException("حجم النسخة أكبر من المسموح")
             val restored=mutableListOf<Entry>()
+            val restoredIds=HashSet<Long>()
             val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            val timePattern=Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
             for(i in 0 until array.length()) {
                 val item=array.getJSONObject(i)
                 val date=item.getString("date")
@@ -768,15 +773,23 @@ class MainActivity : Activity() {
                 if(parsedDate==null || dateFormat.format(parsedDate)!=date || type.isBlank()) {
                     throw IllegalArgumentException("سجل غير صالح")
                 }
+                val id=item.optLong("id",System.currentTimeMillis()+i)
                 val minutes=item.optInt("minutes",0)
                 val amount=item.optDouble("amount",0.0)
-                if(minutes<0 || amount.isNaN() || amount.isInfinite() || amount<0.0) {
-                    throw IllegalArgumentException("قيم غير صالحة")
+                if(id<=0 || !restoredIds.add(id) || minutes<0 || amount.isNaN() || amount.isInfinite() || amount<0.0) {
+                    throw IllegalArgumentException("قيم أو أرقام سجلات غير صالحة")
                 }
-                restored.add(Entry(item.optLong("id",System.currentTimeMillis()+i),date,type,
-                    item.optString("note",""),minutes,amount,
-                    item.optString("checkIn").takeIf { it.isNotBlank() },
-                    item.optString("checkOut").takeIf { it.isNotBlank() }))
+                val checkIn=item.optString("checkIn").takeIf { it.isNotBlank() }
+                val checkOut=item.optString("checkOut").takeIf { it.isNotBlank() }
+                if((checkIn==null)!=(checkOut==null)) throw IllegalArgumentException("أوقات حضور غير مكتملة")
+                if(checkIn!=null) {
+                    if(!timePattern.matches(checkIn) || !timePattern.matches(checkOut!!)) {
+                        throw IllegalArgumentException("تنسيق وقت غير صالح")
+                    }
+                    val calculated=durationMinutes(checkIn,checkOut)
+                    if(calculated==null || calculated!=minutes) throw IllegalArgumentException("مدة حضور غير متطابقة")
+                }
+                restored.add(Entry(id,date,type,item.optString("note",""),minutes,amount,checkIn,checkOut))
             }
             val restoredSalary=obj.optDouble("salary",salary)
             val restoredDays=obj.optInt("workDays",workDays)
@@ -790,7 +803,7 @@ class MainActivity : Activity() {
                 .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
                     entries.clear(); entries.addAll(restored)
-                    if (obj.has("auditLog")) prefs.edit().putString("audit_log",obj.optJSONArray("auditLog")?.toString() ?: "[]").apply()
+                    if (obj.has("auditLog")) {\n                        val restoredAudit=obj.optJSONArray("auditLog") ?: JSONArray()\n                        val safeAudit=JSONArray()\n                        for(i in maxOf(0,restoredAudit.length()-300) until restoredAudit.length()) safeAudit.put(restoredAudit.get(i))\n                        prefs.edit().putString("audit_log",safeAudit.toString()).apply()\n                    }
                     salary=restoredSalary; workDays=restoredDays
                     annualLeave=restoredLeave; hoursPerDay=restoredHours
                     save()
