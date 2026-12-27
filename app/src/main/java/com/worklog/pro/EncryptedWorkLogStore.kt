@@ -134,7 +134,10 @@ class EncryptedWorkLogStore(
     }
 
     @Synchronized
-    fun putString(key: String, value: String): Boolean = update { it.put(key, value) }
+    fun putString(key: String, value: String): Boolean {
+        require(key in LEGACY_KEYS) { "Unsupported secure data key" }
+        return update { it.put(key, value) }
+    }
 
     @Synchronized
     fun putAll(values: Map<String, Any>): Boolean = update { target ->
