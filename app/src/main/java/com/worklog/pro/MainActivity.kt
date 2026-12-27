@@ -127,7 +127,9 @@ class MainActivity : Activity() {
             val row=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             val info=LinearLayout(this).apply { orientation=1 }
             info.addView(t(e.type,15,white,true))
-            info.addView(t(e.date+(if(e.note.isNotBlank()) " • "+e.note else ""),12,muted))
+            info.addView(t(e.date+(if(e.minutes>0) " • ${e.minutes} دقيقة" else "")+
+                (if(e.amount>0) " • ${"%.2f".format(Locale.US,e.amount)} ج.م" else "")+
+                (if(e.note.isNotBlank()) " • "+e.note else ""),12,muted))
             row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
             row.addView(TextView(this).apply { text="⋮"; textSize=24f; setTextColor(cyan); setPadding(dp(12),0,dp(5),0); setOnClickListener { menu(e) } })
             list.addView(panel().apply { addView(row) },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
