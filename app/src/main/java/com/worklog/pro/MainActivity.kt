@@ -142,7 +142,13 @@ class MainActivity : Activity() {
 
     private fun export() {
         if(entries.isEmpty()){Toast.makeText(this,"لا توجد بيانات",0).show();return}
-        csv=buildString { append("التاريخ,نوع الحركة,ملاحظات\n");entries.sortedBy{it.date}.forEach{append("\"${it.date}\",\"${it.type}\",\"${it.note.replace("\"","\"\\"")}\"\n")} }
+        csv = buildString {
+            append("التاريخ,نوع الحركة,ملاحظات\n")
+            entries.sortedBy { it.date }.forEach { e ->
+                val safeNote = e.note.replace("\"", "\"\"")
+                append("\"${e.date}\",\"${e.type}\",\"$safeNote\"\n")
+            }
+        }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"سجل_الشغل.csv") },88)
     }
     @Deprecated("Document picker")
