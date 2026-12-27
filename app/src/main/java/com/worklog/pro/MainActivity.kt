@@ -43,9 +43,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         load()
         if (!secureStorageReady) {
-            AlertDialog.Builder(this).setTitle("تعذر فتح البيانات المحمية")
-                .setMessage("لم نتمكن من فك تشفير بيانات التطبيق. قد يكون مفتاح التشفير غير متاح أو تالفًا. استعد نسخة احتياطية محفوظة لديك إذا استمرت المشكلة. لا تحذف بيانات التطبيق أو تعِد تثبيته قبل استعادة نسخة احتياطية.")
-                .setCancelable(false).setPositiveButton("إغلاق") { _, _ -> finish() }.show()
+            showSecureRecoveryScreen()
             return
         }
         if (prefs.getString("pin_hash", null).isNullOrBlank()) ui() else showPinUnlock()
@@ -772,6 +770,41 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showSecureRecoveryScreen() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(24), dp(32), dp(24), dp(32))
+            setBackgroundColor(bg)
+        }
+        panel.addView(TextView(this).apply {
+            text = "تعذر فتح البيانات المحمية"
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(white)
+            gravity = Gravity.CENTER
+        })
+        panel.addView(TextView(this).apply {
+            text = "مفتاح التشفير المحلي غير متاح أو أن البيانات المشفرة لا يمكن قراءتها. بياناتك القديمة لم يتم استبدالها تلقائيًا. يمكنك استعادة نسخة JSON أو نسخة مشفرة سبق حفظها. لن يتم استبدال البيانات الحالية إلا بعد التحقق من ملف النسخة وتأكيدك."
+            textSize = 15f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(24))
+        })
+        panel.addView(Button(this).apply {
+            text = "اختيار نسخة احتياطية للاستعادة"
+            isAllCaps = false
+            setOnClickListener { chooseBackup() }
+        })
+        panel.addView(Button(this).apply {
+            text = "إغلاق التطبيق"
+            isAllCaps = false
+            setOnClickListener { finish() }
+        })
+        setContentView(panel)
+    }
+
     private fun chooseBackup() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type="*/*"
@@ -859,6 +892,9 @@ class MainActivity : Activity() {
                             val item=restoredAudit.optJSONObject(i) ?: continue
                             safeAudit.put(item)
                         }
+                        if (!secureStorageReady && !secureStore.initializeForRecovery()) {
+                            throw IllegalStateException("تعذر تجهيز استعادة البيانات")
+                        }
                         val committed=secureStore.putAll(mapOf(
                             "entries" to serializeEntries(restored),
                             "audit_log" to safeAudit.toString(),
@@ -868,11 +904,14 @@ class MainActivity : Activity() {
                             "hours_per_day" to restoredHours
                         ))
                         if(!committed) throw IllegalStateException("تعذر حفظ النسخة المشفرة")
+                        secureStorageReady = true
                         entries.clear(); entries.addAll(restored)
                         salary=restoredSalary; workDays=restoredDays
                         annualLeave=restoredLeave; hoursPerDay=restoredHours
                         logAudit("استعادة نسخة احتياطية", restored.firstOrNull() ?: Entry(System.currentTimeMillis(),today(),"استعادة"), "عدد السجلات: " + restored.size)
-                        refresh()
+                        if (::root.isInitialized) refresh() else {
+                            if (prefs.getString("pin_hash", null).isNullOrBlank()) ui() else showPinUnlock()
+                        }
                         Toast.makeText(this,"تمت استعادة النسخة الاحتياطية",Toast.LENGTH_LONG).show()
                     } catch(_:Exception) {
                         Toast.makeText(this,"فشلت الاستعادة؛ بياناتك الحالية لم تتغير",Toast.LENGTH_LONG).show()
