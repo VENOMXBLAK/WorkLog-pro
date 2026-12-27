@@ -14,10 +14,10 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class MainActivity : Activity() {
-    data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0)
+    data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0, val amount: Double = 0.0)
     private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
     private val entries = mutableListOf<Entry>()
-    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير", "إضافي")
+    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
     private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
     private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
@@ -86,11 +86,22 @@ class MainActivity : Activity() {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
         val note=EditText(this).apply { hint=if(type=="حضور وانصراف") "وقت الحضور والانصراف (مثال 09:00 - 17:00)" else "ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
         val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
-        box.addView(note); if(type=="تأخير" || type=="إذن ساعة" || type=="إضافي") box.addView(mins)
-        AlertDialog.Builder(this).setTitle("تسجيل $type").setMessage("تاريخ اليوم: ${today()}").setView(box)
+        val amount=EditText(this).apply { hint="المبلغ بالجنيه"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        var chosenDate=today()
+        val dateButton=Button(this).apply { text="التاريخ: $chosenDate"; isAllCaps=false; setOnClickListener {
+            val p=chosenDate.split("-")
+            DatePickerDialog(this@MainActivity,{ _,y,m,d ->
+                chosenDate=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d); text="التاريخ: $chosenDate"
+            },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show()
+        } }
+        box.addView(dateButton); box.addView(note)
+        if(type=="تأخير" || type=="إذن ساعة" || type=="إضافي") box.addView(mins)
+        if(type=="مكافأة" || type=="خصم يدوي") box.addView(amount)
+        AlertDialog.Builder(this).setTitle("تسجيل $type").setView(box)
             .setPositiveButton("حفظ") { _,_ ->
                 val minutes=mins.text.toString().toIntOrNull()?.coerceAtLeast(0)?:0
-                entries.add(0,Entry(System.currentTimeMillis(),today(),type,note.text.toString().trim(),minutes))
+                val value=amount.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0)?:0.0
+                entries.add(0,Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),minutes,value))
                 save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show()
             }.setNegativeButton("إلغاء",null).show()
     }
@@ -151,10 +162,10 @@ class MainActivity : Activity() {
     private fun export() {
         if(entries.isEmpty()){Toast.makeText(this,"لا توجد بيانات",0).show();return}
         csv = buildString {
-            append("التاريخ,نوع الحركة,ملاحظات\n")
+            append("التاريخ,نوع الحركة,المدة بالدقائق,المبلغ,ملاحظات\n")
             entries.sortedBy { it.date }.forEach { e ->
                 val safeNote = e.note.replace("\"", "\"\"")
-                append("\"${e.date}\",\"${e.type}\",\"$safeNote\"\n")
+                append("\"${e.date}\",\"${e.type}\",${e.minutes},${e.amount},\"$safeNote\"\n")
             }
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"سجل_الشغل.csv") },88)
@@ -167,7 +178,9 @@ class MainActivity : Activity() {
         val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
         val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
         val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
-        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime)) }
+        val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
+        val manual=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual)) }
             catch(e:Exception) { Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show(); return }
         val message = "المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م\n" +
             "قيمة اليوم: ${"%.2f".format(Locale.US,result.dailyRate)} ج.م\n" +
@@ -175,6 +188,8 @@ class MainActivity : Activity() {
             "التأخير: $late دقيقة — خصم ${"%.2f".format(Locale.US,result.lateDeduction)} ج.م\n" +
             "الأذونات: $permission دقيقة — خصم ${"%.2f".format(Locale.US,result.permissionDeduction)} ج.م\n" +
             "الإضافي: $overtime دقيقة — إضافة ${"%.2f".format(Locale.US,result.overtimePay)} ج.م\n" +
+            "المكافآت: ${"%.2f".format(Locale.US,result.bonuses)} ج.م\n" +
+            "الخصومات اليدوية: ${"%.2f".format(Locale.US,result.manualDeductions)} ج.م\n" +
             "إجمالي الخصومات: ${"%.2f".format(Locale.US,result.totalDeductions)} ج.م\n" +
             "صافي المرتب المتوقع: ${"%.2f".format(Locale.US,result.netExpected)} ج.م\n\n" +
             "الحساب مبني على سجلات الشهر المعروض فقط."
@@ -183,8 +198,8 @@ class MainActivity : Activity() {
     private fun usedLeave()=entries.count{it.type=="إجازة"&&it.date.startsWith(year())}
     private fun balance()=(annualLeave-usedLeave()).coerceAtLeast(0)
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
-    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0)))}}catch(_:Exception){}}
-    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes)})};prefs.edit().putString("entries",a.toString()).apply()}
+    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0)))}}catch(_:Exception){}}
+    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note);put("minutes",e.minutes);put("amount",e.amount)})};prefs.edit().putString("entries",a.toString()).apply()}
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
     private fun monthKey()=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
