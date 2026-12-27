@@ -22,6 +22,8 @@ import java.util.*
 class MainActivity : Activity() {
     data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0, val amount: Double = 0.0, val checkIn: String? = null, val checkOut: String? = null)
     private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
+    private val secureStore by lazy { EncryptedWorkLogStore(prefs) }
+    private var secureStorageReady = true
     private val entries = mutableListOf<Entry>()
     private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "غياب", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
@@ -40,6 +42,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         load()
+        if (!secureStorageReady) {
+            AlertDialog.Builder(this).setTitle("تعذر فتح البيانات المحمية")
+                .setMessage("لم نتمكن من فك تشفير بيانات التطبيق. لم يتم حذف النسخة القديمة أثناء الترحيل. إذا استمرت المشكلة، استعد نسخة احتياطية محفوظة لديك. لا تحذف بيانات التطبيق أو تعِد تثبيته قبل استعادة نسخة احتياطية.")
+                .setCancelable(false).setPositiveButton("إغلاق") { _, _ -> finish() }.show()
+            return
+        }
         if (prefs.getString("pin_hash", null).isNullOrBlank()) ui() else showPinUnlock()
     }
 
@@ -296,7 +304,7 @@ class MainActivity : Activity() {
 
     private fun logAudit(action:String, entry:Entry, extra:String="") {
         try {
-            val logs=JSONArray(prefs.getString("audit_log","[]"))
+            val logs=JSONArray(secureStore.getString("audit_log","[]"))
             logs.put(JSONObject().apply {
                 put("at",System.currentTimeMillis())
                 put("action",action)
@@ -308,13 +316,13 @@ class MainActivity : Activity() {
             val bounded=JSONArray()
             val start=(logs.length()-300).coerceAtLeast(0)
             for(i in start until logs.length()) bounded.put(logs.getJSONObject(i))
-            prefs.edit().putString("audit_log",bounded.toString()).apply()
+            if (!secureStore.putString("audit_log",bounded.toString())) throw IllegalStateException("تعذر حفظ سجل التعديلات المشفر")
         } catch (_:Exception) { }
     }
 
     private fun logSettingsAudit(before:String, after:String) {
         try {
-            val logs=JSONArray(prefs.getString("audit_log","[]"))
+            val logs=JSONArray(secureStore.getString("audit_log","[]"))
             logs.put(JSONObject().apply {
                 put("at",System.currentTimeMillis())
                 put("action","تعديل إعدادات")
@@ -326,11 +334,11 @@ class MainActivity : Activity() {
             val bounded=JSONArray()
             val start=(logs.length()-300).coerceAtLeast(0)
             for(i in start until logs.length()) bounded.put(logs.getJSONObject(i))
-            prefs.edit().putString("audit_log",bounded.toString()).apply()
+            if (!secureStore.putString("audit_log",bounded.toString())) throw IllegalStateException("تعذر حفظ سجل التعديلات المشفر")
         } catch (_:Exception) { }
     }
     private fun showAuditLog() {
-        val logs=try { JSONArray(prefs.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
+        val logs=try { JSONArray(secureStore.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
         if(logs.length()==0) {
             AlertDialog.Builder(this).setTitle("سجل التعديلات").setMessage("لا توجد تعديلات أو عمليات مسجلة حتى الآن.")
                 .setPositiveButton("إغلاق",null).show()
@@ -386,12 +394,16 @@ class MainActivity : Activity() {
                         workDays=parsedDays
                         annualLeave=parsedLeave
                         hoursPerDay=parsedHours
-                        prefs.edit()
-                            .putString("salary",salary.toString())
-                            .putInt("days",workDays)
-                            .putInt("leave",annualLeave)
-                            .putInt("hours_per_day",hoursPerDay)
-                            .apply()
+                        val saved = secureStore.putAll(mapOf(
+                            "salary" to parsedSalary.toString(),
+                            "days" to parsedDays,
+                            "leave" to parsedLeave,
+                            "hours_per_day" to parsedHours
+                        ))
+                        if (!saved) {
+                            Toast.makeText(this,"تعذر حفظ الإعدادات المشفرة. لم يتم اعتماد التغييرات.",Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
                         val updatedSettings=settingsSnapshot()
                         if(previousSettings!=updatedSettings) logSettingsAudit(previousSettings,updatedSettings)
                         refresh()
@@ -512,7 +524,7 @@ class MainActivity : Activity() {
     }
 
     private fun exportAuditLog() {
-        val logs=try { JSONArray(prefs.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
+        val logs=try { JSONArray(secureStore.getString("audit_log","[]")) } catch (_:Exception) { JSONArray() }
         if(logs.length()==0) {
             Toast.makeText(this,"لا يوجد سجل تعديلات لتصديره",Toast.LENGTH_LONG).show()
             return
@@ -741,7 +753,7 @@ class MainActivity : Activity() {
             })
         }
         rootJson.put("entries",array)
-        rootJson.put("auditLog",JSONArray(prefs.getString("audit_log","[]")))
+        rootJson.put("auditLog",JSONArray(secureStore.getString("audit_log","[]"))
         return rootJson.toString(2)
     }
 
@@ -847,15 +859,15 @@ class MainActivity : Activity() {
                             val item=restoredAudit.optJSONObject(i) ?: continue
                             safeAudit.put(item)
                         }
-                        val committed=prefs.edit()
-                            .putString("entries",serializeEntries(restored))
-                            .putString("audit_log",safeAudit.toString())
-                            .putString("salary",restoredSalary.toString())
-                            .putInt("days",restoredDays)
-                            .putInt("leave",restoredLeave)
-                            .putInt("hours_per_day",restoredHours)
-                            .commit()
-                        if(!committed) throw IllegalStateException("تعذر حفظ النسخة")
+                        val committed=secureStore.putAll(mapOf(
+                            "entries" to serializeEntries(restored),
+                            "audit_log" to safeAudit.toString(),
+                            "salary" to restoredSalary.toString(),
+                            "days" to restoredDays,
+                            "leave" to restoredLeave,
+                            "hours_per_day" to restoredHours
+                        ))
+                        if(!committed) throw IllegalStateException("تعذر حفظ النسخة المشفرة")
                         entries.clear(); entries.addAll(restored)
                         salary=restoredSalary; workDays=restoredDays
                         annualLeave=restoredLeave; hoursPerDay=restoredHours
@@ -1093,15 +1105,19 @@ class MainActivity : Activity() {
     private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load() {
-        val storedSalary=prefs.getString("salary","0")?.toDoubleOrNull()
+        if (!secureStore.initialize()) {
+            secureStorageReady = false
+            return
+        }
+        val storedSalary=secureStore.getString("salary","0").toDoubleOrNull()
         salary=if(storedSalary!=null && storedSalary.isFinite() && storedSalary>=0.0) storedSalary else {
             localDataWarning=true; 0.0
         }
-        workDays=prefs.getInt("days",26).also { if(it !in 1..31) localDataWarning=true }.coerceIn(1,31)
-        annualLeave=prefs.getInt("leave",21).also { if(it !in 0..365) localDataWarning=true }.coerceIn(0,365)
-        hoursPerDay=prefs.getInt("hours_per_day",8).also { if(it !in 1..24) localDataWarning=true }.coerceIn(1,24)
+        workDays=secureStore.getInt("days",26).also { if(it !in 1..31) localDataWarning=true }.coerceIn(1,31)
+        annualLeave=secureStore.getInt("leave",21).also { if(it !in 0..365) localDataWarning=true }.coerceIn(0,365)
+        hoursPerDay=secureStore.getInt("hours_per_day",8).also { if(it !in 1..24) localDataWarning=true }.coerceIn(1,24)
         try {
-            val array=JSONArray(prefs.getString("entries","[]"))
+            val array=JSONArray(secureStore.getString("entries","[]"))
             require(array.length()<=100_000) { "Too many local records" }
             val restored=mutableListOf<Entry>()
             val ids=HashSet<Long>()
@@ -1145,7 +1161,11 @@ class MainActivity : Activity() {
         }
         return array.toString()
     }
-    private fun save(){prefs.edit().putString("entries",serializeEntries(entries)).apply()}
+    private fun save(){
+        if (!secureStore.putString("entries",serializeEntries(entries))) {
+            Toast.makeText(this,"تعذر حفظ السجلات المشفرة. راجع مساحة التخزين واحتفظ بنسخة احتياطية.",Toast.LENGTH_LONG).show()
+        }
+    }
     private fun durationMinutes(start:String,end:String)=AttendanceTimeCalculator.durationMinutes(start,end)
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
