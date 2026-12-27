@@ -1,0 +1,168 @@
+package com.worklog.pro
+
+import android.app.*
+import android.content.*
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.*
+
+class MainActivity : Activity() {
+    data class Entry(val id: Long, val date: String, val type: String, val note: String = "")
+    private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
+    private val entries = mutableListOf<Entry>()
+    private val types = listOf("نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "تبديل إجازة", "تأخير")
+    private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
+    private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
+    private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
+    private val white=0xFFF8FAFC.toInt(); private val muted=0xFF94A3B8.toInt()
+    private var salary=0.0; private var annualLeave=21; private var workDays=26
+    private var month=monthKey(); private var filter="الكل"; private var csv=""
+    private lateinit var root: LinearLayout; private lateinit var list: LinearLayout
+    private lateinit var summary: TextView; private lateinit var monthText: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); load(); ui() }
+
+    private fun ui() {
+        val scroll=ScrollView(this).apply { setBackgroundColor(bg) }
+        root=LinearLayout(this).apply { orientation=1; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(dp(17),dp(22),dp(17),dp(30)) }
+        scroll.addView(root); setContentView(scroll)
+        val head=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+        val labels=LinearLayout(this).apply { orientation=1 }
+        labels.addView(t("سجل الشغل Pro",27,white,true)); labels.addView(t("مدير الحضور والإجازات الشخصي",13,muted))
+        head.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+        head.addView(Button(this).apply { text="الإعدادات"; isAllCaps=false; setOnClickListener { settings() } })
+        root.addView(head)
+        root.addView(panel().apply {
+            addView(t("لوحة التحكم • ${today()}",14,muted))
+            val row=LinearLayout(this@MainActivity).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+            row.addView(metric("حركات الشهر", monthEntries().size.toString(),cyan),weight())
+            row.addView(metric("إجازات مستخدمة",usedLeave().toString(),purple),weight())
+            row.addView(metric("رصيد متبقٍ",balance().toString(),green),weight())
+            addView(row)
+        }.also { marginTop(it,dp(16)) })
+        root.addView(t("تسجيل حركة جديدة",18,white,true).apply { setPadding(0,dp(20),0,dp(10)) })
+        types.chunked(3).forEach { chunk ->
+            val row=LinearLayout(this).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+            chunk.forEach { type ->
+                row.addView(Button(this).apply {
+                    text=type; textSize=12f; isAllCaps=false; setTextColor(bg)
+                    backgroundTintList=android.content.res.ColorStateList.valueOf(when(type) {
+                        "إجازة"->green; "تبديل إجازة"->purple; "تأخير"->red; else->cyan
+                    })
+                    setOnClickListener { add(type) }
+                },LinearLayout.LayoutParams(0,dp(52),1f).apply { setMargins(dp(3),0,dp(3),0) })
+            }
+            root.addView(row)
+        }
+        root.addView(t("ملخص الشهر",18,white,true).apply { setPadding(0,dp(20),0,dp(8)) })
+        summary=t("",13,white); root.addView(panel().apply { addView(summary) })
+        val monthRow=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+        monthText=t(monthTitle(),16,white,true); monthRow.addView(monthText,LinearLayout.LayoutParams(0,-2,1f))
+        monthRow.addView(Button(this).apply { text="‹"; setOnClickListener { shift(-1) } })
+        monthRow.addView(Button(this).apply { text="›"; setOnClickListener { shift(1) } })
+        root.addView(monthRow.apply { setPadding(0,dp(20),0,dp(5)) })
+        val spinner=Spinner(this); val opts=listOf("الكل")+types
+        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,opts)
+        spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(p:AdapterView<*>?) {}
+            override fun onItemSelected(p:AdapterView<*>?,v:View?,pos:Int,id:Long) { filter=opts[pos]; render() }
+        }
+        root.addView(spinner)
+        list=LinearLayout(this).apply { orientation=1 }; root.addView(list)
+        root.addView(Button(this).apply { text="تصدير Excel / CSV"; isAllCaps=false; setOnClickListener { export() } })
+        root.addView(t("يتم حفظ بياناتك على الهاتف دون إنترنت.",12,muted).apply { setPadding(0,dp(12),0,0) })
+        refresh()
+    }
+
+    private fun add(type:String) {
+        val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
+        AlertDialog.Builder(this).setTitle("تسجيل $type").setMessage("تاريخ اليوم: ${today()}").setView(note)
+            .setPositiveButton("حفظ") { _,_ -> entries.add(0,Entry(System.currentTimeMillis(),today(),type,note.text.toString().trim())); save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show() }
+            .setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun refresh() {
+        if (!::summary.isInitialized) return
+        monthText.text=monthTitle()
+        summary.text=types.joinToString("     •     ") { "$it: ${monthEntries().count { e->e.type==it }}" } +
+            "\nالمرتب الشهري: ${"%.2f".format(Locale.US,salary)} ج.م  |  أيام العمل: $workDays"
+        render()
+    }
+
+    private fun render() {
+        if (!::list.isInitialized) return
+        list.removeAllViews()
+        val shown=entries.filter { it.date.startsWith(month) && (filter=="الكل" || it.type==filter) }.sortedByDescending { it.id }
+        if(shown.isEmpty()) { list.addView(panel().apply { addView(t("لا توجد تسجيلات في هذا الشهر.",13,muted)) }); return }
+        shown.forEach { e ->
+            val row=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+            val info=LinearLayout(this).apply { orientation=1 }
+            info.addView(t(e.type,15,white,true))
+            info.addView(t(e.date+(if(e.note.isNotBlank()) " • "+e.note else ""),12,muted))
+            row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(TextView(this).apply { text="⋮"; textSize=24f; setTextColor(cyan); setPadding(dp(12),0,dp(5),0); setOnClickListener { menu(e) } })
+            list.addView(panel().apply { addView(row) },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        }
+    }
+
+    private fun menu(e:Entry) {
+        AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(arrayOf("تعديل النوع","تعديل التاريخ","تعديل الملاحظة","حذف")) { _,n ->
+            when(n) {
+                0 -> AlertDialog.Builder(this).setItems(types.toTypedArray()) { _,i -> replace(e,e.copy(type=types[i])) }.show()
+                1 -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
+                2 -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
+                3 -> AlertDialog.Builder(this).setMessage("حذف التسجيل؟").setPositiveButton("حذف"){_,_->entries.removeAll{it.id==e.id};save();refresh()}.setNegativeButton("إلغاء",null).show()
+            }
+        }.setNegativeButton("إلغاء",null).show()
+    }
+    private fun replace(old:Entry,new:Entry) { val i=entries.indexOfFirst{it.id==old.id}; if(i>=0)entries[i]=new;save();refresh() }
+
+    private fun settings() {
+        val box=LinearLayout(this).apply { orientation=1; setPadding(dp(20),0,dp(20),0) }
+        val s=input("المرتب الشهري بالجنيه",if(salary>0)salary.toString() else "")
+        val w=input("أيام العمل في الشهر",workDays.toString())
+        val l=input("رصيد الإجازة السنوي بالأيام",annualLeave.toString())
+        box.addView(s);box.addView(w);box.addView(l)
+        AlertDialog.Builder(this).setTitle("إعدادات العمل").setView(box).setPositiveButton("حفظ"){_,_->
+            salary=s.text.toString().toDoubleOrNull()?:0.0
+            workDays=(w.text.toString().toIntOrNull()?:26).coerceAtLeast(1)
+            annualLeave=(l.text.toString().toIntOrNull()?:21).coerceAtLeast(0)
+            prefs.edit().putString("salary",salary.toString()).putInt("days",workDays).putInt("leave",annualLeave).apply()
+            refresh()
+        }.setNegativeButton("إلغاء",null).show()
+    }
+    private fun input(h:String,v:String)=EditText(this).apply { hint=h;setText(v);setTextColor(white);setHintTextColor(muted);inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+
+    private fun export() {
+        if(entries.isEmpty()){Toast.makeText(this,"لا توجد بيانات",0).show();return}
+        csv=buildString { append("التاريخ,نوع الحركة,ملاحظات\n");entries.sortedBy{it.date}.forEach{append("\"${it.date}\",\"${it.type}\",\"${it.note.replace("\"","\"\\"")}\"\n")} }
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"سجل_الشغل.csv") },88)
+    }
+    @Deprecated("Document picker")
+    override fun onActivityResult(req:Int,res:Int,data:Intent?){super.onActivityResult(req,res,data);if(req==88&&res==RESULT_OK){val uri=data?.data?:return;try{contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write("\uFEFF");it.write(csv)};Toast.makeText(this,"تم حفظ الملف",1).show()}catch(_:Exception){Toast.makeText(this,"تعذر الحفظ",1).show()}}}
+
+    private fun usedLeave()=entries.count{it.type=="إجازة"&&it.date.startsWith(year())}
+    private fun balance()=(annualLeave-usedLeave()).coerceAtLeast(0)
+    private fun monthEntries()=entries.filter{it.date.startsWith(month)}
+    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note","")))}}catch(_:Exception){}}
+    private fun save(){val a=JSONArray();entries.forEach{e->a.put(JSONObject().apply{put("id",e.id);put("date",e.date);put("type",e.type);put("note",e.note)})};prefs.edit().putString("entries",a.toString()).apply()}
+    private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    private fun year()=SimpleDateFormat("yyyy",Locale.US).format(Date())
+    private fun monthKey()=SimpleDateFormat("yyyy-MM",Locale.US).format(Date())
+    private fun monthTitle():String {val p=month.split("-");val c=Calendar.getInstance();c.set(p[0].toInt(),p[1].toInt()-1,1);return SimpleDateFormat("MMMM yyyy",Locale.ENGLISH).format(c.time)}
+    private fun shift(n:Int){val p=month.split("-");val c=Calendar.getInstance();c.set(p[0].toInt(),p[1].toInt()-1,1);c.add(Calendar.MONTH,n);month=SimpleDateFormat("yyyy-MM",Locale.US).format(c.time);refresh()}
+    private fun t(s:String,z:Int,c:Int,b:Boolean=false)=TextView(this).apply{text=s;textSize=z.toFloat();setTextColor(c);gravity=Gravity.RIGHT;if(b)setTypeface(typeface,Typeface.BOLD)}
+    private fun panel()=LinearLayout(this).apply{orientation=1;setPadding(dp(13),dp(13),dp(13),dp(13));background=shape(card,15)}
+    private fun metric(label:String,value:String,color:Int)=LinearLayout(this).apply{orientation=1;setPadding(dp(8),dp(9),dp(8),dp(9));background=shape(0xFF1A273A.toInt(),12);addView(t(value,20,color,true));addView(t(label,10,muted))}
+    private fun shape(c:Int,r:Int)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r).toFloat()}
+    private fun weight()=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),dp(8),dp(3),0)}
+    private fun marginTop(v:View,m:Int){v.layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=m}}
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+}
