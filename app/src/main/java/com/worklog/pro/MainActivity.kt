@@ -798,6 +798,28 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
     }
 
+    private fun payrollRow(label:String,value:String,color:Int=white):LinearLayout {
+        return LinearLayout(this).apply {
+            orientation=0
+            gravity=Gravity.CENTER_VERTICAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(4),dp(9),dp(4),dp(9))
+            addView(t(label,13,muted),LinearLayout.LayoutParams(0,-2,1f))
+            addView(t(value,14,color,true))
+        }
+    }
+
+    private fun payrollSection(title:String,rows:List<Pair<String,String>>):LinearLayout {
+        return panel().apply {
+            addView(t(title,15,cyan,true))
+            rows.forEachIndexed { index,row ->
+                if(index>0) addView(View(this@MainActivity).apply { setBackgroundColor(0x22334455) },
+                    LinearLayout.LayoutParams(-1,dp(1)))
+                addView(payrollRow(row.first,row.second))
+            }
+        }
+    }
+
     private fun payroll() {
         val records=monthEntries()
         val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
@@ -810,24 +832,66 @@ class MainActivity : Activity() {
             records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
         )
         val averageHours=if(attendance.attendanceDays>0) attendance.averageMinutesPerDay/60.0 else 0.0
-        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidLeaveDays)) }
-            catch(e:Exception) { Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show(); return }
-        val message = "المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م\n" +
-            "قيمة اليوم: ${"%.2f".format(Locale.US,result.dailyRate)} ج.م\n" +
-            "قيمة الساعة: ${"%.2f".format(Locale.US,result.hourlyRate)} ج.م\n" +
-            "التأخير: $late دقيقة — خصم ${"%.2f".format(Locale.US,result.lateDeduction)} ج.م\n" +
-            "الأذونات: $permission دقيقة — خصم ${"%.2f".format(Locale.US,result.permissionDeduction)} ج.م\n" +
-            "الإضافي: $overtime دقيقة — إضافة ${"%.2f".format(Locale.US,result.overtimePay)} ج.م\n" +
-            "المكافآت: ${"%.2f".format(Locale.US,result.bonuses)} ج.م\n" +
-            "الخصومات اليدوية: ${"%.2f".format(Locale.US,result.manualDeductions)} ج.م\n" +
-            "إجازة بدون مرتب: $unpaidLeaveDays يوم — خصم ${"%.2f".format(Locale.US,result.unpaidLeaveDeduction)} ج.م\n" +
-            "أيام الحضور المسجلة: ${attendance.attendanceDays} يوم\n" +
-            "إجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,attendance.totalMinutes/60.0)} ساعة\n" +
-            "متوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,averageHours)} ساعة\n" +
-            "إجمالي الخصومات: ${"%.2f".format(Locale.US,result.totalDeductions)} ج.م\n" +
-            "صافي المرتب المتوقع: ${"%.2f".format(Locale.US,result.netExpected)} ج.م\n\n" +
-            "الحساب مبني على سجلات الشهر المعروض فقط."
-        AlertDialog.Builder(this).setTitle("تفاصيل المرتب • ${monthTitle()}").setMessage(message).setPositiveButton("إغلاق",null).show()
+        val result=try {
+            PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidLeaveDays))
+        } catch(e:Exception) {
+            Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show()
+            return
+        }
+        fun money(value:Double)="%.2f ج.م".format(Locale.US,value)
+        val content=LinearLayout(this).apply {
+            orientation=1
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16),dp(8),dp(16),dp(18))
+        }
+        content.addView(panel().apply {
+            gravity=Gravity.CENTER
+            addView(t("صافي المرتب المتوقع",14,muted).apply { gravity=Gravity.CENTER })
+            addView(t(money(result.netExpected),29,green,true).apply {
+                gravity=Gravity.CENTER
+                setPadding(0,dp(5),0,dp(5))
+            })
+            addView(t("عن شهر ${monthTitle()}",12,muted).apply { gravity=Gravity.CENTER })
+        })
+        content.addView(payrollSection("أساس الحساب",listOf(
+            "المرتب الأساسي" to money(salary),
+            "قيمة يوم العمل" to money(result.dailyRate),
+            "قيمة ساعة العمل" to money(result.hourlyRate),
+            "ساعات العمل اليومية" to "$hoursPerDay ساعة",
+            "أيام العمل بالشهر" to "$workDays يوم"
+        )).apply { marginTop(this,dp(10)) })
+        content.addView(payrollSection("الإضافات",listOf(
+            "الإضافي ($overtime دقيقة)" to money(result.overtimePay),
+            "المكافآت" to money(result.bonuses)
+        )).apply { marginTop(this,dp(10)) })
+        content.addView(payrollSection("الخصومات",listOf(
+            "التأخير ($late دقيقة)" to money(result.lateDeduction),
+            "الأذونات ($permission دقيقة)" to money(result.permissionDeduction),
+            "إجازة بدون مرتب ($unpaidLeaveDays يوم)" to money(result.unpaidLeaveDeduction),
+            "الخصومات اليدوية" to money(result.manualDeductions),
+            "إجمالي الخصومات" to money(result.totalDeductions)
+        )).apply { marginTop(this,dp(10)) })
+        content.addView(payrollSection("ملخص الحضور",listOf(
+            "أيام الحضور المسجلة" to "${attendance.attendanceDays} يوم",
+            "إجمالي ساعات العمل" to "%.2f ساعة".format(Locale.US,attendance.totalMinutes/60.0),
+            "متوسط ساعات يوم الحضور" to "%.2f ساعة".format(Locale.US,averageHours)
+        )).apply { marginTop(this,dp(10)) })
+        content.addView(t("الحساب تقديري ومبني على الحركات المسجلة للشهر المعروض، ولا يشمل أي بنود غير مسجلة.",
+            11,muted).apply { setPadding(dp(4),dp(12),dp(4),0) })
+        val scroll=ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(content)
+        }
+        val dialog=AlertDialog.Builder(this)
+            .setTitle("تفاصيل المرتب")
+            .setView(scroll)
+            .setPositiveButton("إغلاق",null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(cyan)
+        }
+        dialog.show()
     }
     private fun usedLeave()=LeaveBalanceCalculator.usedLeaveDays(entries.map { it.date to it.type },year())
     private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
