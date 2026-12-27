@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
     private val white=0xFFF8FAFC.toInt(); private val muted=0xFF94A3B8.toInt()
     private var salary=0.0; private var annualLeave=21; private var workDays=26; private var hoursPerDay=8
-    private var month=monthKey(); private var filter="الكل"; private var csv=""
+    private var month=monthKey(); private var filter="الكل"; private var csv=""; private var backupJson=""
     private lateinit var root: LinearLayout; private lateinit var list: LinearLayout
     private lateinit var summary: TextView; private lateinit var monthText: TextView
 
@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         root.addView(spinner)
         list=LinearLayout(this).apply { orientation=1 }; root.addView(list)
         root.addView(Button(this).apply { text="تصدير Excel / CSV"; isAllCaps=false; setOnClickListener { export() } })
+        root.addView(Button(this).apply { text="النسخ الاحتياطي والاستعادة"; isAllCaps=false; setOnClickListener { backupMenu() } })
         root.addView(t("يتم حفظ بياناتك على الهاتف دون إنترنت.",12,muted).apply { setPadding(0,dp(12),0,0) })
         refresh()
     }
@@ -187,8 +188,96 @@ class MainActivity : Activity() {
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"سجل_الشغل.csv") },88)
     }
+
+    private fun backupMenu() {
+        AlertDialog.Builder(this).setTitle("النسخ الاحتياطي")
+            .setItems(arrayOf("إنشاء نسخة احتياطية","استعادة نسخة احتياطية")) { _,which ->
+                if(which==0) createBackup() else chooseBackup()
+            }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun createBackup() {
+        val rootJson=JSONObject()
+        rootJson.put("format","WorkLogProBackup")
+        rootJson.put("version",1)
+        rootJson.put("createdAt",System.currentTimeMillis())
+        rootJson.put("salary",salary); rootJson.put("workDays",workDays)
+        rootJson.put("annualLeave",annualLeave); rootJson.put("hoursPerDay",hoursPerDay)
+        val array=JSONArray()
+        entries.forEach { e ->
+            array.put(JSONObject().apply {
+                put("id",e.id); put("date",e.date); put("type",e.type)
+                put("note",e.note); put("minutes",e.minutes); put("amount",e.amount)
+            })
+        }
+        rootJson.put("entries",array)
+        backupJson=rootJson.toString(2)
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
+            putExtra(Intent.EXTRA_TITLE,"WorkLogPro_Backup.json")
+        },89)
+    }
+
+    private fun chooseBackup() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
+        },90)
+    }
+
+    private fun restoreBackup(jsonText:String) {
+        try {
+            val obj=JSONObject(jsonText)
+            if(obj.optString("format")!="WorkLogProBackup") throw IllegalArgumentException("ملف النسخة غير معروف")
+            val array=obj.getJSONArray("entries")
+            val restored=mutableListOf<Entry>()
+            for(i in 0 until array.length()) {
+                val item=array.getJSONObject(i)
+                val date=item.getString("date")
+                val type=item.getString("type")
+                if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || type.isBlank()) continue
+                restored.add(Entry(item.optLong("id",System.currentTimeMillis()+i),date,type,
+                    item.optString("note",""),item.optInt("minutes",0).coerceAtLeast(0),
+                    item.optDouble("amount",0.0).coerceAtLeast(0.0)))
+            }
+            AlertDialog.Builder(this).setTitle("تأكيد الاستعادة")
+                .setMessage("سيتم استبدال السجلات الحالية بعدد \${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
+                .setPositiveButton("استعادة") { _,_ ->
+                    entries.clear(); entries.addAll(restored)
+                    salary=obj.optDouble("salary",salary).coerceAtLeast(0.0)
+                    workDays=obj.optInt("workDays",workDays).coerceAtLeast(1)
+                    annualLeave=obj.optInt("annualLeave",annualLeave).coerceAtLeast(0)
+                    hoursPerDay=obj.optInt("hoursPerDay",hoursPerDay).coerceIn(1,24)
+                    save()
+                    prefs.edit().putString("salary",salary.toString()).putInt("days",workDays)
+                        .putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
+                    refresh()
+                    Toast.makeText(this,"تمت استعادة النسخة الاحتياطية",Toast.LENGTH_LONG).show()
+                }.setNegativeButton("إلغاء",null).show()
+        } catch(e:Exception) {
+            Toast.makeText(this,"ملف النسخة الاحتياطية غير صالح أو تالف",Toast.LENGTH_LONG).show()
+        }
+    }
+
     @Deprecated("Document picker")
-    override fun onActivityResult(req:Int,res:Int,data:Intent?){super.onActivityResult(req,res,data);if(req==88&&res==RESULT_OK){val uri=data?.data?:return;try{contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write("\uFEFF");it.write(csv)};Toast.makeText(this,"تم حفظ الملف",1).show()}catch(_:Exception){Toast.makeText(this,"تعذر الحفظ",1).show()}}}
+    override fun onActivityResult(req:Int,res:Int,data:Intent?){
+        super.onActivityResult(req,res,data)
+        if(res!=RESULT_OK) return
+        val uri=data?.data?:return
+        when(req) {
+            88 -> try {
+                contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write("\uFEFF"); it.write(csv) }
+                Toast.makeText(this,"تم حفظ الملف",Toast.LENGTH_LONG).show()
+            } catch(_:Exception) { Toast.makeText(this,"تعذر الحفظ",Toast.LENGTH_LONG).show() }
+            89 -> try {
+                contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backupJson) }
+                Toast.makeText(this,"تم إنشاء النسخة الاحتياطية",Toast.LENGTH_LONG).show()
+            } catch(_:Exception) { Toast.makeText(this,"تعذر إنشاء النسخة",Toast.LENGTH_LONG).show() }
+            90 -> try {
+                val content=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                restoreBackup(content)
+            } catch(_:Exception) { Toast.makeText(this,"تعذر قراءة ملف النسخة",Toast.LENGTH_LONG).show() }
+        }
+    }
 
 
     private fun calendarDialog() {
