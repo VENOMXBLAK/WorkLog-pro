@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     data class Entry(val id: Long, val date: String, val type: String, val note: String = "", val minutes: Int = 0, val amount: Double = 0.0, val checkIn: String? = null, val checkOut: String? = null)
     private val prefs by lazy { getSharedPreferences("worklog", MODE_PRIVATE) }
     private val entries = mutableListOf<Entry>()
-    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
+    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "غياب", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
     private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
     private val purple=0xFF818CF8.toInt(); private val red=0xFFFB7185.toInt()
@@ -805,7 +805,8 @@ class MainActivity : Activity() {
             val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
             val deductions=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
             val unpaidDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },selectedYear)
-            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions,unpaidDays)) } catch(_:Exception) { null }
+            val absentDays=records.filter { it.type=="غياب" }.map { it.date }.distinct().size
+            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions,unpaidDays,absentDays)) } catch(_:Exception) { null }
             if(records.isNotEmpty()) {
                 lines.append("\n${String.format(Locale.US,"%02d",m)}: ${records.size} حركة")
                 if(attendance.attendanceDays>0) {
@@ -825,7 +826,8 @@ class MainActivity : Activity() {
         lines.append("\nإجازات سنوية مسجلة: ${LeaveBalanceCalculator.usedLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nإجازات بدون مرتب: ${LeaveBalanceCalculator.unpaidLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
-        lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ولا يفترض خصمًا للغياب.")
+        lines.append("\nإجمالي أيام الغياب المسجلة: ${yearRecords.filter { it.type=="غياب" }.map { it.date }.distinct().size} يوم")
+        lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ويخصم الغياب المسجل يدويًا فقط.")
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
     }
 
@@ -859,12 +861,13 @@ class MainActivity : Activity() {
         val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
         val manual=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
         val unpaidLeaveDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
+        val absentDays=records.filter { it.type=="غياب" }.map { it.date }.distinct().size
         val attendance=AttendanceSummaryCalculator.summarize(
             records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
         )
         val averageHours=if(attendance.attendanceDays>0) attendance.averageMinutesPerDay/60.0 else 0.0
         val result=try {
-            PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidLeaveDays))
+            PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,manual,unpaidLeaveDays,absentDays))
         } catch(e:Exception) {
             Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show()
             return
@@ -899,6 +902,7 @@ class MainActivity : Activity() {
             "التأخير ($late دقيقة)" to money(result.lateDeduction),
             "الأذونات ($permission دقيقة)" to money(result.permissionDeduction),
             "إجازة بدون مرتب ($unpaidLeaveDays يوم)" to money(result.unpaidLeaveDeduction),
+            "الغياب ($absentDays يوم)" to money(result.absenceDeduction),
             "الخصومات اليدوية" to money(result.manualDeductions),
             "إجمالي الخصومات" to money(result.totalDeductions)
         )).apply { marginTop(this,dp(10)) })
