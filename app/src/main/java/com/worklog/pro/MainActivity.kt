@@ -677,14 +677,23 @@ class MainActivity : Activity() {
             setTextColor(white); setHintTextColor(muted)
         }
         box.addView(password); box.addView(confirm)
-        AlertDialog.Builder(this).setTitle("تشفير النسخة الاحتياطية").setView(box)
+        val dialog=AlertDialog.Builder(this).setTitle("تشفير النسخة الاحتياطية").setView(box)
             .setMessage("احتفظ بكلمة المرور في مكان آمن. لا يمكن استعادة النسخة المشفرة بدونها.")
-            .setPositiveButton("إنشاء") { _,_ ->
+            .setPositiveButton("إنشاء",null).setNegativeButton("إلغاء",null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val first=password.text.toString()
-                if(first.length<8 || first!=confirm.text.toString()) {
-                    Toast.makeText(this,"كلمة المرور يجب أن تكون 8 أحرف على الأقل ومتطابقة",Toast.LENGTH_LONG).show()
-                } else createBackup(first)
-            }.setNegativeButton("إلغاء",null).show()
+                when {
+                    first.length !in 8..1024 -> password.error="استخدم كلمة مرور من 8 إلى 1024 حرفًا"
+                    first!=confirm.text.toString() -> confirm.error="كلمتا المرور غير متطابقتين"
+                    else -> {
+                        dialog.dismiss()
+                        createBackup(first)
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun buildBackupJson():String {
