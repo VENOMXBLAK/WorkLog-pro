@@ -655,12 +655,39 @@ class MainActivity : Activity() {
 
     private fun backupMenu() {
         AlertDialog.Builder(this).setTitle("النسخ الاحتياطي")
-            .setItems(arrayOf("إنشاء نسخة احتياطية","استعادة نسخة احتياطية")) { _,which ->
-                if(which==0) createBackup() else chooseBackup()
+            .setItems(arrayOf("إنشاء نسخة عادية (JSON)", "إنشاء نسخة مشفرة بكلمة مرور", "استعادة نسخة احتياطية")) { _,which ->
+                when(which) {
+                    0 -> createBackup(null)
+                    1 -> requestEncryptedBackupPassword()
+                    else -> chooseBackup()
+                }
             }.setNegativeButton("إلغاء",null).show()
     }
 
-    private fun createBackup() {
+    private fun requestEncryptedBackupPassword() {
+        val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
+        val password=EditText(this).apply {
+            hint="كلمة مرور النسخة (8 أحرف على الأقل)"
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(white); setHintTextColor(muted)
+        }
+        val confirm=EditText(this).apply {
+            hint="تأكيد كلمة المرور"
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(white); setHintTextColor(muted)
+        }
+        box.addView(password); box.addView(confirm)
+        AlertDialog.Builder(this).setTitle("تشفير النسخة الاحتياطية").setView(box)
+            .setMessage("احتفظ بكلمة المرور في مكان آمن. لا يمكن استعادة النسخة المشفرة بدونها.")
+            .setPositiveButton("إنشاء") { _,_ ->
+                val first=password.text.toString()
+                if(first.length<8 || first!=confirm.text.toString()) {
+                    Toast.makeText(this,"كلمة المرور يجب أن تكون 8 أحرف على الأقل ومتطابقة",Toast.LENGTH_LONG).show()
+                } else createBackup(first)
+            }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun buildBackupJson():String {
         val rootJson=JSONObject()
         rootJson.put("format","WorkLogProBackup")
         rootJson.put("version",1)
@@ -678,17 +705,52 @@ class MainActivity : Activity() {
         }
         rootJson.put("entries",array)
         rootJson.put("auditLog",JSONArray(prefs.getString("audit_log","[]")))
-        backupJson=rootJson.toString(2)
-        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
-            putExtra(Intent.EXTRA_TITLE,"WorkLogPro_Backup.json")
-        },89)
+        return rootJson.toString(2)
+    }
+
+    private fun createBackup(password:String?) {
+        try {
+            val plain=buildBackupJson()
+            backupJson=if(password==null) plain else BackupEncryption.encrypt(plain,password)
+            val encrypted=password!=null
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type=if(encrypted) "application/octet-stream" else "application/json"
+                putExtra(Intent.EXTRA_TITLE,if(encrypted) "WorkLogPro_Backup_Encrypted.wlp" else "WorkLogPro_Backup.json")
+            },if(encrypted) 94 else 89)
+        } catch(_:Exception) {
+            Toast.makeText(this,"تعذر تجهيز النسخة الاحتياطية",Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun chooseBackup() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
+            addCategory(Intent.CATEGORY_OPENABLE); type="*/*"
         },90)
+    }
+
+    private fun requestBackupDecryption(encryptedText:String) {
+        val password=EditText(this).apply {
+            hint="كلمة مرور النسخة الاحتياطية"
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(white); setHintTextColor(muted)
+        }
+        AlertDialog.Builder(this).setTitle("فك تشفير النسخة")
+            .setMessage("أدخل كلمة المرور التي استخدمتها عند إنشاء النسخة.")
+            .setView(password)
+            .setPositiveButton("استعادة") { _,_ ->
+                try {
+                    val json=BackupEncryption.decrypt(encryptedText,password.text.toString())
+                    restoreBackup(json)
+                } catch(_:Exception) {
+                    Toast.makeText(this,"كلمة المرور غير صحيحة أو الملف تالف",Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun restoreBackupFile(content:String) {
+        if(BackupEncryption.isEncrypted(content)) requestBackupDecryption(content)
+        else restoreBackup(content)
     }
 
     private fun restoreBackup(jsonText:String) {
@@ -697,26 +759,40 @@ class MainActivity : Activity() {
             if(obj.optString("format")!="WorkLogProBackup") throw IllegalArgumentException("ملف النسخة غير معروف")
             val array=obj.getJSONArray("entries")
             val restored=mutableListOf<Entry>()
+            val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
             for(i in 0 until array.length()) {
                 val item=array.getJSONObject(i)
                 val date=item.getString("date")
                 val type=item.getString("type")
-                if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || type.isBlank()) continue
+                val parsedDate=dateFormat.parse(date)
+                if(parsedDate==null || dateFormat.format(parsedDate)!=date || type.isBlank()) {
+                    throw IllegalArgumentException("سجل غير صالح")
+                }
+                val minutes=item.optInt("minutes",0)
+                val amount=item.optDouble("amount",0.0)
+                if(minutes<0 || amount.isNaN() || amount.isInfinite() || amount<0.0) {
+                    throw IllegalArgumentException("قيم غير صالحة")
+                }
                 restored.add(Entry(item.optLong("id",System.currentTimeMillis()+i),date,type,
-                    item.optString("note",""),item.optInt("minutes",0).coerceAtLeast(0),
-                    item.optDouble("amount",0.0).coerceAtLeast(0.0),
+                    item.optString("note",""),minutes,amount,
                     item.optString("checkIn").takeIf { it.isNotBlank() },
                     item.optString("checkOut").takeIf { it.isNotBlank() }))
+            }
+            val restoredSalary=obj.optDouble("salary",salary)
+            val restoredDays=obj.optInt("workDays",workDays)
+            val restoredLeave=obj.optInt("annualLeave",annualLeave)
+            val restoredHours=obj.optInt("hoursPerDay",hoursPerDay)
+            if(restoredSalary.isNaN() || restoredSalary.isInfinite() || restoredSalary<0.0 ||
+                restoredDays !in 1..31 || restoredLeave !in 0..365 || restoredHours !in 1..24) {
+                throw IllegalArgumentException("إعدادات النسخة غير صالحة")
             }
             AlertDialog.Builder(this).setTitle("تأكيد الاستعادة")
                 .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
                     entries.clear(); entries.addAll(restored)
                     if (obj.has("auditLog")) prefs.edit().putString("audit_log",obj.optJSONArray("auditLog")?.toString() ?: "[]").apply()
-                    salary=obj.optDouble("salary",salary).coerceAtLeast(0.0)
-                    workDays=obj.optInt("workDays",workDays).coerceAtLeast(1)
-                    annualLeave=obj.optInt("annualLeave",annualLeave).coerceAtLeast(0)
-                    hoursPerDay=obj.optInt("hoursPerDay",hoursPerDay).coerceIn(1,24)
+                    salary=restoredSalary; workDays=restoredDays
+                    annualLeave=restoredLeave; hoursPerDay=restoredHours
                     save()
                     logAudit("استعادة نسخة احتياطية", restored.firstOrNull() ?: Entry(System.currentTimeMillis(),today(),"استعادة"), "عدد السجلات: " + restored.size)
                     prefs.edit().putString("salary",salary.toString()).putInt("days",workDays)
@@ -725,7 +801,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this,"تمت استعادة النسخة الاحتياطية",Toast.LENGTH_LONG).show()
                 }.setNegativeButton("إلغاء",null).show()
         } catch(e:Exception) {
-            Toast.makeText(this,"ملف النسخة الاحتياطية غير صالح أو تالف",Toast.LENGTH_LONG).show()
+            Toast.makeText(this,"ملف النسخة الاحتياطية غير صالح أو تالف؛ لم يتم تغيير بياناتك",Toast.LENGTH_LONG).show()
         }
     }
 
@@ -740,13 +816,13 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write("\uFEFF"); it.write(csv) }
                 Toast.makeText(this,"تم حفظ الملف",Toast.LENGTH_LONG).show()
             } catch(_:Exception) { Toast.makeText(this,"تعذر الحفظ",Toast.LENGTH_LONG).show() }
-            89 -> try {
+            89, 94 -> try {
                 contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backupJson) }
-                Toast.makeText(this,"تم إنشاء النسخة الاحتياطية",Toast.LENGTH_LONG).show()
+                Toast.makeText(this,if(req==94) "تم إنشاء نسخة مشفرة" else "تم إنشاء النسخة الاحتياطية",Toast.LENGTH_LONG).show()
             } catch(_:Exception) { Toast.makeText(this,"تعذر إنشاء النسخة",Toast.LENGTH_LONG).show() }
             90 -> try {
                 val content=contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                restoreBackup(content)
+                restoreBackupFile(content)
             } catch(_:Exception) { Toast.makeText(this,"تعذر قراءة ملف النسخة",Toast.LENGTH_LONG).show() }
         }
     }
