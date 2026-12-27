@@ -11,8 +11,8 @@ android {
         applicationId = "com.worklog.pro"
         minSdk = 23
         targetSdk = 35
-        versionCode = 21
-        versionName = "3.9"
+        versionCode = 22
+        versionName = "4.0"
     }
 
     compileOptions {
