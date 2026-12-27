@@ -23,6 +23,23 @@ class PayrollCalculatorTest {
         assertEquals(11571.25, result.netExpected, 0.001)
     }
 
+    @Test
+    fun deductsManuallyRecordedAbsenceByDailyRate() {
+        val result = PayrollCalculator.calculate(
+            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, absentDays = 2)
+        )
+        assertEquals(1000.0, result.absenceDeduction, 0.001)
+        assertEquals(1000.0, result.totalDeductions, 0.001)
+        assertEquals(11000.0, result.netExpected, 0.001)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeAbsenceDays() {
+        PayrollCalculator.calculate(
+            PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, absentDays = -1)
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroWorkDays() {
         PayrollCalculator.calculate(PayrollInput(monthlySalary = 10000.0, workDaysInMonth = 0))
