@@ -106,8 +106,9 @@ class EncryptedWorkLogStore(
             check(preferences.edit().putString(ENCRYPTED_KEY, encryptedValue).commit()) {
                 "Could not save encrypted local data"
             }
-            val verified = JSONObject(cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!))
-            check(verified.toString() == serialized) { "Encrypted local data verification failed" }
+            val decrypted = cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
+            check(decrypted == serialized) { "Encrypted local data verification failed" }
+            val verified = JSONObject(decrypted)
 
             val cleanup = preferences.edit()
             LEGACY_KEYS.forEach(cleanup::remove)
@@ -164,8 +165,9 @@ class EncryptedWorkLogStore(
             change(updated)
             val encrypted = cipher.encrypt(updated.toString())
             if (!preferences.edit().putString(ENCRYPTED_KEY, encrypted).commit()) return false
-            val verified = JSONObject(cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!))
-            if (verified.toString() != updated.toString()) return false
+            val decrypted = cipher.decrypt(preferences.getString(ENCRYPTED_KEY, null)!!)
+            if (decrypted != updated.toString()) return false
+            val verified = JSONObject(decrypted)
             payload = verified
             true
         } catch (_: Exception) {
