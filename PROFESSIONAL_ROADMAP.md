@@ -19,6 +19,8 @@
 - Bounded audit history (last 300 entries).
 - Atomic backup restore: preferences are committed before in-memory data is replaced.
 - Atomic local record loading: malformed local data is not partially loaded.
+- Collision-safe record IDs remain unique when entries are created in the same millisecond or the device clock moves backwards.
+- CSV exports neutralize spreadsheet formula injection in untrusted text fields.
 - Payroll rejects non-finite monetary inputs.
 - Unit tests for payroll, leave balances, attendance time, attendance summaries, deduction overlap, PIN security, backup encryption, and bounded backup reading.
 
