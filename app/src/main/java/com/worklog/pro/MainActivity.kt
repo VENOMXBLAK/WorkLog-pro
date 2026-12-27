@@ -33,7 +33,11 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout; private lateinit var list: LinearLayout
     private lateinit var summary: TextView; private lateinit var monthText: TextView
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); load(); ui() }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        load()
+        if (prefs.getString("pin_hash", null).isNullOrBlank()) ui() else showPinUnlock()
+    }
 
     private fun ui() {
         val scroll=ScrollView(this).apply { setBackgroundColor(bg) }
@@ -260,6 +264,11 @@ class MainActivity : Activity() {
         val l=input("رصيد الإجازة السنوي بالأيام",annualLeave.toString())
         val h=input("ساعات العمل اليومية",hoursPerDay.toString())
         box.addView(s);box.addView(w);box.addView(l);box.addView(h)
+        box.addView(Button(this).apply {
+            text = if (prefs.getString("pin_hash", null).isNullOrBlank()) "تفعيل قفل التطبيق برقم سري" else "إدارة قفل التطبيق"
+            isAllCaps = false
+            setOnClickListener { pinSettings() }
+        })
         AlertDialog.Builder(this).setTitle("إعدادات العمل").setView(box).setPositiveButton("حفظ"){_,_->
             salary=s.text.toString().toDoubleOrNull()?:0.0
             workDays=(w.text.toString().toIntOrNull()?:26).coerceAtLeast(1)
@@ -269,6 +278,80 @@ class MainActivity : Activity() {
             refresh()
         }.setNegativeButton("إلغاء",null).show()
     }
+    private fun pinSettings() {
+        val enabled = !prefs.getString("pin_hash", null).isNullOrBlank()
+        val options = if (enabled) arrayOf("تغيير الرقم السري", "إلغاء قفل التطبيق") else arrayOf("تفعيل قفل التطبيق")
+        AlertDialog.Builder(this).setTitle("حماية التطبيق")
+            .setItems(options) { _, which ->
+                if (!enabled || which == 0) setupPin()
+                else AlertDialog.Builder(this).setTitle("إلغاء القفل")
+                    .setMessage("هل تريد إلغاء طلب الرقم السري عند فتح التطبيق؟")
+                    .setPositiveButton("إلغاء القفل") { _, _ ->
+                        prefs.edit().remove("pin_hash").remove("pin_salt").apply()
+                        Toast.makeText(this, "تم إلغاء قفل التطبيق", Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton("رجوع", null).show()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun setupPin() {
+        val pin = EditText(this).apply {
+            hint = "رقم سري من 4 إلى 8 أرقام"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setTextColor(white); setHintTextColor(muted)
+        }
+        AlertDialog.Builder(this).setTitle("إنشاء رقم سري").setMessage("احفظ الرقم السري جيدًا. لا توجد طريقة لاستعادته إذا نسيته.")
+            .setView(pin).setPositiveButton("التالي") { _, _ ->
+                val value = pin.text.toString()
+                if (!value.matches(Regex("\\d{4,8}"))) {
+                    Toast.makeText(this, "الرقم السري يجب أن يكون من 4 إلى 8 أرقام", Toast.LENGTH_LONG).show()
+                } else {
+                    val confirm = EditText(this).apply {
+                        hint = "أعد إدخال الرقم السري"
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                        setTextColor(white); setHintTextColor(muted)
+                    }
+                    AlertDialog.Builder(this).setTitle("تأكيد الرقم السري").setView(confirm)
+                        .setPositiveButton("حفظ") { _, _ ->
+                            if (confirm.text.toString() != value) {
+                                Toast.makeText(this, "الرقمان غير متطابقين", Toast.LENGTH_LONG).show()
+                            } else {
+                                val salt = PinSecurity.newSalt()
+                                val hash = PinSecurity.hash(value, salt)
+                                prefs.edit().putString("pin_salt", salt).putString("pin_hash", hash).apply()
+                                Toast.makeText(this, "تم تفعيل قفل التطبيق", Toast.LENGTH_LONG).show()
+                            }
+                        }.setNegativeButton("إلغاء", null).show()
+                }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showPinUnlock() {
+        val pin = EditText(this).apply {
+            hint = "أدخل الرقم السري"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setTextColor(white); setHintTextColor(muted)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("سجل الشغل Pro")
+            .setMessage("التطبيق محمي برقم سري")
+            .setView(pin).setCancelable(false)
+            .setPositiveButton("فتح", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val salt = prefs.getString("pin_salt", "").orEmpty()
+                val expected = prefs.getString("pin_hash", "").orEmpty()
+                if (PinSecurity.verify(pin.text.toString(), salt, expected)) {
+                    dialog.dismiss()
+                    ui()
+                } else {
+                    pin.text.clear()
+                    pin.error = "الرقم السري غير صحيح"
+                }
+            }
+        }
+        dialog.show()
+        dialog.setCanceledOnTouchOutside(false)
+    }
+
     private fun input(h:String,v:String)=EditText(this).apply { hint=h;setText(v);setTextColor(white);setHintTextColor(muted);inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
 
     private fun exportMenu() {
