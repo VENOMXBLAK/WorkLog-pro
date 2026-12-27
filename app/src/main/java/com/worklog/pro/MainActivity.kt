@@ -440,8 +440,10 @@ class MainActivity : Activity() {
             return
         }
         csv=buildString {
-            append("التاريخ والوقت,العملية,نوع الحركة,تاريخ الحركة,رقم الحركة,تفاصيل\\n")
+            append("التاريخ والوقت,العملية,نوع الحركة,تاريخ الحركة,رقم الحركة,تفاصيل")
+            append(10.toChar())
             val formatter=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US)
+            val quote=34.toChar().toString()
             for(i in 0 until logs.length()) {
                 val item=logs.getJSONObject(i)
                 val fields=listOf(
@@ -452,8 +454,8 @@ class MainActivity : Activity() {
                     item.optString("id"),
                     item.optString("extra")
                 )
-                append(fields.joinToString(",") { "\\"" + it.replace("\\"", "\\"\\"") + "\\"" })
-                append("\\n")
+                append(fields.joinToString(",") { quote + it.replace(quote,quote+quote) + quote })
+                append(10.toChar())
             }
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
