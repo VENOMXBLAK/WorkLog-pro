@@ -87,7 +87,14 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun chooseLeaveType() {\n        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")\n            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->\n                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")\n            }.setNegativeButton("إلغاء",null).show()\n    }\n\n    private fun add(type:String) {
+    private fun chooseLeaveType() {
+        AlertDialog.Builder(this).setTitle("اختر نوع الإجازة")
+            .setItems(arrayOf("إجازة سنوية", "إجازة بدون مرتب")) { _, which ->
+                add(if(which==0) "إجازة سنوية" else "إجازة بدون مرتب")
+            }.setNegativeButton("إلغاء",null).show()
+    }
+
+    private fun add(type:String) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(dp(18),dp(8),dp(18),0) }
         val note=EditText(this).apply { hint="ملاحظة اختيارية"; setTextColor(white); setHintTextColor(muted) }
         val mins=EditText(this).apply { hint="المدة بالدقائق"; setTextColor(white); setHintTextColor(muted); inputType=android.text.InputType.TYPE_CLASS_NUMBER }
@@ -413,7 +420,8 @@ class MainActivity : Activity() {
             val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
             val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
             val deductions=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
-            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions)) } catch(_:Exception) { null }
+            val unpaidDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },selectedYear)
+            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions,unpaidDays)) } catch(_:Exception) { null }
             if(records.isNotEmpty()) {
                 lines.append("\n${String.format(Locale.US,"%02d",m)}: ${records.size} حركة")
                 if(attendance.attendanceDays>0) {
@@ -430,7 +438,8 @@ class MainActivity : Activity() {
         lines.append("\nإجمالي أيام الحضور المسجلة: ${yearAttendance.attendanceDays} يوم")
         lines.append("\nإجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,yearAttendance.totalMinutes/60.0)} ساعة")
         lines.append("\nمتوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,if(yearAttendance.attendanceDays>0) yearAttendance.averageMinutesPerDay/60.0 else 0.0)} ساعة")
-        lines.append("\nإجازات مسجلة: ${yearRecords.count{it.type=="إجازة"}} يوم")
+        lines.append("\nإجازات سنوية مسجلة: ${LeaveBalanceCalculator.usedLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
+        lines.append("\nإجازات بدون مرتب: ${LeaveBalanceCalculator.unpaidLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
         lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ولا يفترض خصمًا للغياب.")
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
@@ -443,6 +452,7 @@ class MainActivity : Activity() {
         val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
         val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
         val manual=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
+        val unpaidLeaveDays=LeaveBalanceCalculator.unpaidLeaveDays(records.map { it.date to it.type },month.substring(0,4))
         val attendance=AttendanceSummaryCalculator.summarize(
             records.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
         )
@@ -457,6 +467,7 @@ class MainActivity : Activity() {
             "الإضافي: $overtime دقيقة — إضافة ${"%.2f".format(Locale.US,result.overtimePay)} ج.م\n" +
             "المكافآت: ${"%.2f".format(Locale.US,result.bonuses)} ج.م\n" +
             "الخصومات اليدوية: ${"%.2f".format(Locale.US,result.manualDeductions)} ج.م\n" +
+            "إجازة بدون مرتب: $unpaidLeaveDays يوم — خصم ${"%.2f".format(Locale.US,result.unpaidLeaveDeduction)} ج.م\n" +
             "أيام الحضور المسجلة: ${attendance.attendanceDays} يوم\n" +
             "إجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,attendance.totalMinutes/60.0)} ساعة\n" +
             "متوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,averageHours)} ساعة\n" +
