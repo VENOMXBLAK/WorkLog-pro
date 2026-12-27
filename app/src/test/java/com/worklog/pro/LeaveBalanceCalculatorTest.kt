@@ -19,6 +19,13 @@ class LeaveBalanceCalculatorTest {
     }
 
     @Test
+    fun unpaidLeaveIsCountedSeparatelyAndDoesNotUseAnnualBalance() {
+        val records = listOf("2026-04-02" to "إجازة بدون مرتب", "2026-04-02" to "إجازة بدون مرتب", "2026-04-03" to "إجازة بدون مرتب")
+        assertEquals(2, LeaveBalanceCalculator.unpaidLeaveDays(records, "2026"))
+        assertEquals(0, LeaveBalanceCalculator.usedLeaveDays(records, "2026"))
+    }
+
+    @Test
     fun remainingBalanceNeverGoesBelowZero() {
         assertEquals(5, LeaveBalanceCalculator.remainingLeave(7, 2))
         assertEquals(0, LeaveBalanceCalculator.remainingLeave(7, 9))
