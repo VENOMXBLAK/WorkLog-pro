@@ -199,7 +199,7 @@ class MainActivity : Activity() {
                         return@setPositiveButton
                     }
                 } else minutes
-                val created = Entry(System.currentTimeMillis(),chosenDate,type,note.text.toString().trim(),attendanceMinutes,value,checkIn,checkOut)
+                val created = Entry(EntryIdGenerator.next(System.currentTimeMillis(), entries.map { it.id }),chosenDate,type,note.text.toString().trim(),attendanceMinutes,value,checkIn,checkOut)
                 entries.add(0,created)
                 logAudit("إضافة", created)
                 save(); refresh(); Toast.makeText(this,"تم التسجيل",0).show()
