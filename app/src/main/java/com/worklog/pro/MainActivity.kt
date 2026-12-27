@@ -344,7 +344,10 @@ class MainActivity : Activity() {
     private fun settings() {
         fun settingsSnapshot() = "المرتب=${salary} ج.م، أيام العمل=$workDays، رصيد الإجازة=$annualLeave يوم، ساعات العمل=$hoursPerDay ساعة"
         val previousSettings=settingsSnapshot()
-        val box=LinearLayout(this).apply { orientation=1; setPadding(dp(20),0,dp(20),0) }
+        val box=LinearLayout(this).apply {
+            orientation=1
+            setPadding(dp(20),0,dp(20),0)
+        }
         val s=input("المرتب الشهري بالجنيه",if(salary>0)salary.toString() else "")
         val w=input("أيام العمل في الشهر",workDays.toString())
         val l=input("رصيد الإجازة السنوي بالأيام",annualLeave.toString())
@@ -355,16 +358,44 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { pinSettings() }
         })
-        AlertDialog.Builder(this).setTitle("إعدادات العمل").setView(box).setPositiveButton("حفظ"){_,_->
-            salary=s.text.toString().toDoubleOrNull()?:0.0
-            workDays=(w.text.toString().toIntOrNull()?:26).coerceAtLeast(1)
-            annualLeave=(l.text.toString().toIntOrNull()?:21).coerceAtLeast(0)
-            hoursPerDay=(h.text.toString().toIntOrNull()?:8).coerceIn(1,24)
-            prefs.edit().putString("salary",salary.toString()).putInt("days",workDays).putInt("leave",annualLeave).putInt("hours_per_day",hoursPerDay).apply()
-            val updatedSettings=settingsSnapshot()
-            if(previousSettings!=updatedSettings) logSettingsAudit(previousSettings,updatedSettings)
-            refresh()
-        }.setNegativeButton("إلغاء",null).show()
+        val dialog=AlertDialog.Builder(this)
+            .setTitle("إعدادات العمل")
+            .setView(box)
+            .setPositiveButton("حفظ",null)
+            .setNegativeButton("إلغاء",null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsedSalary=s.text.toString().trim().toDoubleOrNull()
+                val parsedDays=w.text.toString().trim().toIntOrNull()
+                val parsedLeave=l.text.toString().trim().toIntOrNull()
+                val parsedHours=h.text.toString().trim().toIntOrNull()
+                when {
+                    parsedSalary==null || !parsedSalary.isFinite() || parsedSalary<0.0 -> s.error="أدخل مرتبًا صحيحًا أكبر من أو يساوي صفر"
+                    parsedDays==null || parsedDays !in 1..31 -> w.error="أيام العمل يجب أن تكون من 1 إلى 31"
+                    parsedLeave==null || parsedLeave !in 0..365 -> l.error="رصيد الإجازة يجب أن يكون من 0 إلى 365"
+                    parsedHours==null || parsedHours !in 1..24 -> h.error="ساعات العمل يجب أن تكون من 1 إلى 24"
+                    else -> {
+                        salary=parsedSalary
+                        workDays=parsedDays
+                        annualLeave=parsedLeave
+                        hoursPerDay=parsedHours
+                        prefs.edit()
+                            .putString("salary",salary.toString())
+                            .putInt("days",workDays)
+                            .putInt("leave",annualLeave)
+                            .putInt("hours_per_day",hoursPerDay)
+                            .apply()
+                        val updatedSettings=settingsSnapshot()
+                        if(previousSettings!=updatedSettings) logSettingsAudit(previousSettings,updatedSettings)
+                        refresh()
+                        dialog.dismiss()
+                        Toast.makeText(this,"تم حفظ إعدادات العمل",Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
     private fun pinSettings() {
         val enabled = !prefs.getString("pin_hash", null).isNullOrBlank()
