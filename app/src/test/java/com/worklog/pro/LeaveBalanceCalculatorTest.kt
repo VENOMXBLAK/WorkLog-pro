@@ -7,10 +7,12 @@ class LeaveBalanceCalculatorTest {
     @Test
     fun countsUniqueFullLeaveDatesOnlyWithinSelectedYear() {
         val records = listOf(
-            "2026-01-03" to "إجازة",
-            "2026-01-03" to "إجازة",
+            "2026-01-03" to "إجازة سنوية",
+            "2026-01-03" to "إجازة سنوية",
             "2026-02-10" to "إجازة",
             "2026-03-01" to "نص يوم",
+            "2026-04-02" to "إجازة بدون مرتب",
+            "2026-04-02" to "إجازة بدون مرتب",
             "2025-12-31" to "إجازة"
         )
         assertEquals(2, LeaveBalanceCalculator.usedLeaveDays(records, "2026"))
