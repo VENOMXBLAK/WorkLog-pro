@@ -11,7 +11,8 @@ data class PayrollInput(
     val overtimeMinutes: Int = 0,
     val bonuses: Double = 0.0,
     val manualDeductions: Double = 0.0,
-    val unpaidLeaveDays: Int = 0
+    val unpaidLeaveDays: Int = 0,
+    val absentDays: Int = 0
 )
 
 data class PayrollResult(
@@ -24,6 +25,7 @@ data class PayrollResult(
     val bonuses: Double,
     val manualDeductions: Double,
     val unpaidLeaveDeduction: Double,
+    val absenceDeduction: Double,
     val totalDeductions: Double,
     val netExpected: Double
 )
@@ -38,6 +40,7 @@ object PayrollCalculator {
             "Recorded minutes cannot be negative"
         }
         require(input.unpaidLeaveDays >= 0) { "Unpaid leave days cannot be negative" }
+        require(input.absentDays >= 0) { "Absent days cannot be negative" }
         require(input.bonuses >= 0.0 && input.manualDeductions >= 0.0) {
             "Bonuses and deductions cannot be negative"
         }
@@ -50,13 +53,14 @@ object PayrollCalculator {
         val bonus = money(input.bonuses)
         val manual = money(input.manualDeductions)
         val unpaidLeave = money(daily * input.unpaidLeaveDays)
-        val deductions = money(late + permission + manual + unpaidLeave)
+        val absence = money(daily * input.absentDays)
+        val deductions = money(late + permission + manual + unpaidLeave + absence)
         val net = money((input.monthlySalary + overtime + bonus - deductions).coerceAtLeast(0.0))
         return PayrollResult(
             dailyRate = money(daily), hourlyRate = money(hourly), minuteRate = money(minute),
             lateDeduction = late, permissionDeduction = permission, overtimePay = overtime,
             bonuses = bonus, manualDeductions = manual, unpaidLeaveDeduction = unpaidLeave,
-            totalDeductions = deductions, netExpected = net
+            absenceDeduction = absence, totalDeductions = deductions, netExpected = net
         )
     }
     private fun money(value: Double): Double = (value * 100.0).roundToLong() / 100.0
