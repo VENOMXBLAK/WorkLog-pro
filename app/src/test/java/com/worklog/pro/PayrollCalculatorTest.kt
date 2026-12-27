@@ -10,7 +10,7 @@ class PayrollCalculatorTest {
             PayrollInput(
                 monthlySalary = 12000.0, workDaysInMonth = 24, hoursPerWorkDay = 8,
                 lateMinutes = 30, permissionMinutes = 60, overtimeMinutes = 120,
-                bonuses = 50.0, manualDeductions = 10.0
+                bonuses = 50.0, manualDeductions = 10.0, unpaidLeaveDays = 1
             )
         )
         assertEquals(500.0, result.dailyRate, 0.001)
@@ -18,8 +18,9 @@ class PayrollCalculatorTest {
         assertEquals(31.25, result.lateDeduction, 0.001)
         assertEquals(62.5, result.permissionDeduction, 0.001)
         assertEquals(125.0, result.overtimePay, 0.001)
-        assertEquals(103.75, result.totalDeductions, 0.001)
-        assertEquals(12071.25, result.netExpected, 0.001)
+        assertEquals(500.0, result.unpaidLeaveDeduction, 0.001)
+        assertEquals(603.75, result.totalDeductions, 0.001)
+        assertEquals(11571.25, result.netExpected, 0.001)
     }
 
     @Test(expected = IllegalArgumentException::class)
