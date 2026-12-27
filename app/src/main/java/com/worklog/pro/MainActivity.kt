@@ -1002,8 +1002,6 @@ class MainActivity : Activity() {
             val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
             val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
             val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
-            val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
-            val deductions=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
             val dayDeductions=AttendanceDeductionCalculator.calculate(records.map { it.date to it.type },selectedYear)
             val absentDays=dayDeductions.absenceDays
             val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,dayDeductions.unpaidLeaveDays,absentDays,dayDeductions.halfDays)) } catch(_:Exception) { null }
@@ -1060,8 +1058,6 @@ class MainActivity : Activity() {
         val late=records.filter{it.type=="تأخير"}.sumOf{it.minutes}
         val permission=records.filter{it.type=="إذن ساعة"}.sumOf{it.minutes}
         val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
-        val bonuses=records.filter{it.type=="مكافأة"}.sumOf{it.amount}
-        val manual=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
         val dayDeductions=AttendanceDeductionCalculator.calculate(records.map { it.date to it.type },month.substring(0,4))
         val unpaidLeaveDays=dayDeductions.unpaidLeaveDays
         val absentDays=dayDeductions.absenceDays
