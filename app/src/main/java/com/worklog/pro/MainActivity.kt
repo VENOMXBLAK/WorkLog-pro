@@ -240,7 +240,7 @@ class MainActivity : Activity() {
                     item.optDouble("amount",0.0).coerceAtLeast(0.0)))
             }
             AlertDialog.Builder(this).setTitle("تأكيد الاستعادة")
-                .setMessage("سيتم استبدال السجلات الحالية بعدد \${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
+                .setMessage("سيتم استبدال السجلات الحالية بعدد ${restored.size} سجل بالإصدار الموجود في النسخة الاحتياطية. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة") { _,_ ->
                     entries.clear(); entries.addAll(restored)
                     salary=obj.optDouble("salary",salary).coerceAtLeast(0.0)
@@ -309,7 +309,7 @@ class MainActivity : Activity() {
         }
         wrap.addView(grid)
         wrap.addView(t("اضغط على أي يوم لعرض حركاته وتفاصيله.",12,muted).apply { setPadding(0,dp(8),0,0) })
-        AlertDialog.Builder(this).setTitle("تقويم \${monthTitle()}").setView(wrap).setPositiveButton("إغلاق",null).show()
+        AlertDialog.Builder(this).setTitle("تقويم ${monthTitle()}").setView(wrap).setPositiveButton("إغلاق",null).show()
     }
 
     private fun dayDetails(date:String) {
@@ -317,9 +317,9 @@ class MainActivity : Activity() {
         val message=if(records.isEmpty()) "لا توجد حركات مسجلة في هذا اليوم." else records.joinToString("\n\n") { e ->
             buildString {
                 append(e.type)
-                if(e.minutes>0) append(" • \${e.minutes} دقيقة")
-                if(e.amount>0) append(" • \${"%.2f".format(Locale.US,e.amount)} ج.م")
-                if(e.note.isNotBlank()) append("\n\${e.note}")
+                if(e.minutes>0) append(" • ${e.minutes} دقيقة")
+                if(e.amount>0) append(" • ${"%.2f".format(Locale.US,e.amount)} ج.م")
+                if(e.note.isNotBlank()) append("\n${e.note}")
             }
         }
         AlertDialog.Builder(this).setTitle(date).setMessage(message).setPositiveButton("حسنًا",null).show()
@@ -340,16 +340,16 @@ class MainActivity : Activity() {
             val deductions=records.filter{it.type=="خصم يدوي"}.sumOf{it.amount}
             val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,bonuses,deductions)) } catch(_:Exception) { null }
             if(records.isNotEmpty()) {
-                lines.append("\n\${String.format(Locale.US,"%02d",m)}: \${records.size} حركة")
+                lines.append("\n${String.format(Locale.US,"%02d",m)}: ${records.size} حركة")
                 if(result!=null) {
-                    lines.append(" • صافي متوقع \${"%.2f".format(Locale.US,result.netExpected)} ج.م")
+                    lines.append(" • صافي متوقع ${"%.2f".format(Locale.US,result.netExpected)} ج.م")
                     netTotal+=result.netExpected
                 }
             }
         }
-        lines.append("\n\nإجمالي الصافي المتوقع للأشهر التي بها سجلات: \${"%.2f".format(Locale.US,netTotal)} ج.م")
-        lines.append("\nإجازات مسجلة: \${yearRecords.count{it.type=="إجازة"}} يوم")
-        lines.append("\nتبديل إجازة: \${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
+        lines.append("\n\nإجمالي الصافي المتوقع للأشهر التي بها سجلات: ${"%.2f".format(Locale.US,netTotal)} ج.م")
+        lines.append("\nإجازات مسجلة: ${yearRecords.count{it.type=="إجازة"}} يوم")
+        lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
         lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ولا يفترض خصمًا للغياب.")
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
     }
