@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var summary: TextView; private lateinit var monthText: TextView
 
     private var relockOnResume = false
+    private var localDataWarning = false
+    private var localDataWarningShown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +62,10 @@ class MainActivity : Activity() {
         val scroll=ScrollView(this).apply { setBackgroundColor(bg) }
         root=LinearLayout(this).apply { orientation=1; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(dp(17),dp(22),dp(17),dp(30)) }
         scroll.addView(root); setContentView(scroll)
+        if(localDataWarning && !localDataWarningShown) {
+            localDataWarningShown=true
+            Toast.makeText(this,"بعض البيانات المحلية غير سليمة ولم يتم تحميل السجلات. لا تمسح بيانات التطبيق؛ استعد نسخة احتياطية إن وجدت.",Toast.LENGTH_LONG).show()
+        }
         val head=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
         val labels=LinearLayout(this).apply { orientation=1 }
         labels.addView(t("سجل الشغل Pro",27,white,true)); labels.addView(t("مدير الحضور والإجازات الشخصي",13,muted))
@@ -1064,7 +1070,47 @@ class MainActivity : Activity() {
     private fun usedLeave()=LeaveBalanceCalculator.usedLeaveDays(entries.map { it.date to it.type },year())
     private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
-    private fun load(){salary=prefs.getString("salary","0")!!.toDoubleOrNull()?:0.0;workDays=prefs.getInt("days",26);annualLeave=prefs.getInt("leave",21);hoursPerDay=prefs.getInt("hours_per_day",8);try{val a=JSONArray(prefs.getString("entries","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);entries.add(Entry(o.getLong("id"),o.getString("date"),o.getString("type"),o.optString("note",""),o.optInt("minutes",0),o.optDouble("amount",0.0),o.optString("checkIn").takeIf{it.isNotBlank()},o.optString("checkOut").takeIf{it.isNotBlank()}))}}catch(_:Exception){}}
+    private fun load() {
+        val storedSalary=prefs.getString("salary","0")?.toDoubleOrNull()
+        salary=if(storedSalary!=null && storedSalary.isFinite() && storedSalary>=0.0) storedSalary else {
+            localDataWarning=true; 0.0
+        }
+        workDays=prefs.getInt("days",26).also { if(it !in 1..31) localDataWarning=true }.coerceIn(1,31)
+        annualLeave=prefs.getInt("leave",21).also { if(it !in 0..365) localDataWarning=true }.coerceIn(0,365)
+        hoursPerDay=prefs.getInt("hours_per_day",8).also { if(it !in 1..24) localDataWarning=true }.coerceIn(1,24)
+        try {
+            val array=JSONArray(prefs.getString("entries","[]"))
+            require(array.length()<=100_000) { "Too many local records" }
+            val restored=mutableListOf<Entry>()
+            val ids=HashSet<Long>()
+            val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            val timePattern=Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
+            for(i in 0 until array.length()) {
+                val item=array.getJSONObject(i)
+                val id=item.getLong("id")
+                val date=item.getString("date")
+                val type=item.getString("type")
+                val parsed=dateFormat.parse(date)
+                require(id>0 && ids.add(id) && parsed!=null && dateFormat.format(parsed)==date && type in types)
+                val minutes=item.optInt("minutes",0)
+                val amount=item.optDouble("amount",0.0)
+                require(minutes>=0 && amount.isFinite() && amount>=0.0)
+                val checkIn=item.optString("checkIn").takeIf { it.isNotBlank() }
+                val checkOut=item.optString("checkOut").takeIf { it.isNotBlank() }
+                require((checkIn==null)==(checkOut==null))
+                if(checkIn!=null) {
+                    val end=checkOut ?: throw IllegalArgumentException("Missing checkout")
+                    require(timePattern.matches(checkIn) && timePattern.matches(end))
+                    require(durationMinutes(checkIn,end)==minutes)
+                }
+                restored.add(Entry(id,date,type,item.optString("note",""),minutes,amount,checkIn,checkOut))
+            }
+            entries.addAll(restored)
+        } catch(_:Exception) {
+            entries.clear()
+            localDataWarning=true
+        }
+    }
     private fun serializeEntries(source:List<Entry>):String {
         val array=JSONArray()
         source.forEach { e ->
