@@ -32,8 +32,10 @@ class BackupEncryptionTest {
     @Test(expected = Exception::class)
     fun modifiedCiphertextIsRejected() {
         val encrypted = BackupEncryption.encrypt("private data", "safe-pass-123")
-        val last = encrypted.last()
-        val changed = encrypted.dropLast(1) + if(last == 'A') "B" else "A"
+        val chars = encrypted.toCharArray()
+        val index = BackupEncryption.PREFIX.length + 24
+        chars[index] = if(chars[index] == 'A') 'B' else 'A'
+        val changed = String(chars)
         BackupEncryption.decrypt(changed, "safe-pass-123")
     }
 
