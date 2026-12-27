@@ -397,6 +397,9 @@ class MainActivity : Activity() {
     private fun annualReport() {
         val selectedYear=month.substring(0,4)
         val yearRecords=entries.filter { it.date.startsWith("$selectedYear-") }
+        val yearAttendance=AttendanceSummaryCalculator.summarize(
+            yearRecords.filter { it.type=="حضور وانصراف" }.map { it.date to it.minutes }
+        )
         val lines=StringBuilder("تقرير سنة $selectedYear\n")
         var netTotal=0.0
         for(m in 1..12) {
@@ -424,6 +427,9 @@ class MainActivity : Activity() {
             }
         }
         lines.append("\n\nإجمالي الصافي المتوقع للأشهر التي بها سجلات: ${"%.2f".format(Locale.US,netTotal)} ج.م")
+        lines.append("\nإجمالي أيام الحضور المسجلة: ${yearAttendance.attendanceDays} يوم")
+        lines.append("\nإجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,yearAttendance.totalMinutes/60.0)} ساعة")
+        lines.append("\nمتوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,if(yearAttendance.attendanceDays>0) yearAttendance.averageMinutesPerDay/60.0 else 0.0)} ساعة")
         lines.append("\nإجازات مسجلة: ${yearRecords.count{it.type=="إجازة"}} يوم")
         lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
         lines.append("\nملاحظة: التقرير تقديري حسب القواعد والإعدادات الحالية، ولا يفترض خصمًا للغياب.")
