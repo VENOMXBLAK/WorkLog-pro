@@ -1,0 +1,24 @@
+package com.worklog.pro
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LeaveBalanceCalculatorTest {
+    @Test
+    fun countsUniqueFullLeaveDatesOnlyWithinSelectedYear() {
+        val records = listOf(
+            "2026-01-03" to "إجازة",
+            "2026-01-03" to "إجازة",
+            "2026-02-10" to "إجازة",
+            "2026-03-01" to "نص يوم",
+            "2025-12-31" to "إجازة"
+        )
+        assertEquals(2, LeaveBalanceCalculator.usedLeaveDays(records, "2026"))
+    }
+
+    @Test
+    fun remainingBalanceNeverGoesBelowZero() {
+        assertEquals(5, LeaveBalanceCalculator.remainingLeave(7, 2))
+        assertEquals(0, LeaveBalanceCalculator.remainingLeave(7, 9))
+    }
+}
