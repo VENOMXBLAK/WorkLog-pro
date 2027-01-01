@@ -85,4 +85,11 @@ class PayrollCalculatorTest {
         assertEquals(0.0, result.netExpected, 0.001)
     }
 
+    @Test
+    fun deductsUnpaidHalfDayAtHalfDailyRate() {
+        val result = PayrollCalculator.calculate(PayrollInput(monthlySalary = 12000.0, workDaysInMonth = 24, unpaidHalfLeaveDays = 1))
+        assertEquals(250.0, result.unpaidHalfLeaveDeduction, 0.001)
+        assertEquals(250.0, result.totalDeductions, 0.001)
+        assertEquals(11750.0, result.netExpected, 0.001)
+    }
 }
