@@ -25,7 +25,7 @@ class MainActivity : Activity() {
     private val secureStore by lazy { EncryptedWorkLogStore(prefs) }
     private var secureStorageReady = true
     private val entries = mutableListOf<Entry>()
-    private val types = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "غياب", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
+    private val types = listOf("حضور وانصراف", "نص يوم", "نص يوم سنوي", "نص يوم بدون مرتب", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "غياب", "تأخير", "إضافي", "مكافأة", "خصم يدوي")
     private val activeTypes = listOf("حضور وانصراف", "نص يوم", "نسيان بصمة", "إذن ساعة", "إجازة", "إجازة سنوية", "إجازة بدون مرتب", "تبديل إجازة", "غياب", "تأخير", "إضافي")
     private val bg=0xFF080D18.toInt(); private val card=0xFF111B2A.toInt()
     private val cyan=0xFF22D3EE.toInt(); private val green=0xFF34D399.toInt()
@@ -83,8 +83,8 @@ class MainActivity : Activity() {
             addView(t("لوحة التحكم • ${today()}",14,muted))
             val row=LinearLayout(this@MainActivity).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             row.addView(metric("حركات الشهر", monthEntries().size.toString(),cyan),weight())
-            row.addView(metric("إجازات مستخدمة",usedLeave().toString(),purple),weight())
-            row.addView(metric("رصيد متبقٍ",balance().toString(),green),weight())
+            row.addView(metric("إجازات مستخدمة","%.1f".format(Locale.US,usedLeave()),purple),weight())
+            row.addView(metric("رصيد متبقٍ","%.1f".format(Locale.US,balance()),green),weight())
             addView(row)
             val records=monthEntries()
             val attendance=AttendanceSummaryCalculator.summarize(
@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             val overtime=records.filter { it.type=="إضافي" }.sumOf { it.minutes }
                         val dayDeductions=AttendanceDeductionCalculator.calculate(records.map { it.date to it.type },month.substring(0,4))
             val net=try {
-                PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,dayDeductions.unpaidLeaveDays,dayDeductions.absenceDays,dayDeductions.halfDays)).netExpected
+                PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,dayDeductions.unpaidLeaveDays,dayDeductions.absenceDays,dayDeductions.halfDays,dayDeductions.unpaidHalfLeaveDays)).netExpected
             } catch(_:Exception) { 0.0 }
             val stats=LinearLayout(this@MainActivity).apply { orientation=0; layoutDirection=View.LAYOUT_DIRECTION_RTL }
             stats.addView(metric("أيام الحضور",attendance.attendanceDays.toString(),green),weight())
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
                 row.addView(actionButton(type,when(type) {
                     "إجازة"->0xFF14532D.toInt(); "تبديل إجازة"->0xFF312E81.toInt()
                     "تأخير"->0xFF7F1D1D.toInt(); else->0xFF164E63.toInt()
-                }) { if(type=="إجازة") chooseLeaveType() else add(type) },
+                }) { when(type) { "إجازة" -> chooseLeaveType(); "نص يوم" -> chooseHalfDayType(); else -> add(type) } },
                     LinearLayout.LayoutParams(0,dp(54),1f).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) })
             }
             root.addView(row)
@@ -127,7 +127,7 @@ class MainActivity : Activity() {
         monthRow.addView(Button(this).apply { text="›"; setOnClickListener { shift(1) } })
         root.addView(monthRow.apply { setPadding(0,dp(20),0,dp(5)) })
         root.addView(actionButton("عرض التقويم الشهري",0xFF1E293B.toInt()) { calendarDialog() })
-        val spinner=Spinner(this); val opts=listOf("الكل")+activeTypes
+        val spinner=Spinner(this); val opts=listOf("الكل")+activeTypes+listOf("نص يوم سنوي","نص يوم بدون مرتب")
         spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,opts)
         spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(p:AdapterView<*>?) {}
@@ -140,6 +140,13 @@ class MainActivity : Activity() {
         root.addView(actionButton("سجل التعديلات والحذف",0xFF1E293B.toInt()) { showAuditLog() })
         root.addView(t("يتم حفظ بياناتك على الهاتف دون إنترنت.",12,muted).apply { setPadding(0,dp(12),0,0) })
         refresh()
+    }
+
+    private fun chooseHalfDayType() {
+        AlertDialog.Builder(this).setTitle("اختر نوع نصف اليوم")
+            .setItems(arrayOf("نصف يوم من الإجازة السنوية", "نصف يوم بدون مرتب")) { _, which ->
+                add(if(which==0) "نص يوم سنوي" else "نص يوم بدون مرتب")
+            }.setNegativeButton("إلغاء",null).show()
     }
 
     private fun chooseLeaveType() {
@@ -243,7 +250,7 @@ class MainActivity : Activity() {
         actions.add("حذف")
         AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(actions.toTypedArray()) { _,n ->
             when(actions[n]) {
-                "تعديل النوع" -> AlertDialog.Builder(this).setItems(activeTypes.toTypedArray()) { _,i -> replace(e,e.copy(type=types[i])) }.show()
+                "تعديل النوع" -> AlertDialog.Builder(this).setItems(activeTypes.toTypedArray()) { _,i -> replace(e,e.copy(type=activeTypes[i])) }.show()
                 "تعديل التاريخ" -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
                 "تعديل الملاحظة" -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
                 "تعديل المدة أو المبلغ" -> {
@@ -560,7 +567,7 @@ class MainActivity : Activity() {
         val unpaidDays=dayDeductions.unpaidLeaveDays
         val absentDays=dayDeductions.absenceDays
         val halfDays=dayDeductions.halfDays
-        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaidDays,absentDays,halfDays)) } catch(_:Exception) { null }
+        val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaidDays,absentDays,halfDays,dayDeductions.unpaidHalfLeaveDays)) } catch(_:Exception) { null }
         csv=buildString {
             append("تقرير WorkLog Pro الشهري,${monthTitle()}\n")
             append("المرتب الأساسي,${salary}\nأيام العمل الشهرية,${workDays}\n")
@@ -602,7 +609,7 @@ class MainActivity : Activity() {
         val unpaid=dayDeductions.unpaidLeaveDays
         val absent=dayDeductions.absenceDays
         val halfDays=dayDeductions.halfDays
-        val payroll=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaid,absent,halfDays)) } catch(_:Exception) { null }
+        val payroll=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaid,absent,halfDays,dayDeductions.unpaidHalfLeaveDays)) } catch(_:Exception) { null }
         val pdf=PdfDocument()
         val pageWidth=595; val pageHeight=842; val margin=42f; val contentWidth=pageWidth-(margin*2).toInt()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=android.graphics.Color.rgb(25,38,58); textSize=11f; typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
@@ -1004,7 +1011,7 @@ class MainActivity : Activity() {
             val overtime=records.filter{it.type=="إضافي"}.sumOf{it.minutes}
             val dayDeductions=AttendanceDeductionCalculator.calculate(records.map { it.date to it.type },selectedYear)
             val absentDays=dayDeductions.absenceDays
-            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,dayDeductions.unpaidLeaveDays,absentDays,dayDeductions.halfDays)) } catch(_:Exception) { null }
+            val result=try { PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,dayDeductions.unpaidLeaveDays,absentDays,dayDeductions.halfDays,dayDeductions.unpaidHalfLeaveDays)) } catch(_:Exception) { null }
             if(records.isNotEmpty()) {
                 lines.append("\n${String.format(Locale.US,"%02d",m)}: ${records.size} حركة")
                 if(attendance.attendanceDays>0) {
@@ -1067,7 +1074,7 @@ class MainActivity : Activity() {
         )
         val averageHours=if(attendance.attendanceDays>0) attendance.averageMinutesPerDay/60.0 else 0.0
         val result=try {
-            PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaidLeaveDays,absentDays,halfDays))
+            PayrollCalculator.calculate(PayrollInput(salary,workDays,hoursPerDay,late,permission,overtime,0.0,0.0,unpaidLeaveDays,absentDays,halfDays,dayDeductions.unpaidHalfLeaveDays))
         } catch(e:Exception) {
             Toast.makeText(this,"راجع إعدادات المرتب وأيام العمل",Toast.LENGTH_LONG).show()
             return
@@ -1129,8 +1136,8 @@ class MainActivity : Activity() {
         }
         dialog.show()
     }
-    private fun usedLeave()=LeaveBalanceCalculator.usedLeaveDays(entries.map { it.date to it.type },year())
-    private fun balance()=LeaveBalanceCalculator.remainingLeave(annualLeave,usedLeave())
+    private fun usedLeave()=LeaveBalanceCalculator.usedLeaveUnits(entries.map { it.date to it.type },year())
+    private fun balance()=LeaveBalanceCalculator.remainingLeaveUnits(annualLeave,usedLeave())
     private fun monthEntries()=entries.filter{it.date.startsWith(month)}
     private fun load() {
         if (!secureStore.initialize()) {
