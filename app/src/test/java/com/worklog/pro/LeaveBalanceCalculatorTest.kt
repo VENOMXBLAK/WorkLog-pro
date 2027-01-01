@@ -30,4 +30,10 @@ class LeaveBalanceCalculatorTest {
         assertEquals(5, LeaveBalanceCalculator.remainingLeave(7, 2))
         assertEquals(0, LeaveBalanceCalculator.remainingLeave(7, 9))
     }
+    @Test
+    fun annualHalfDayConsumesHalfLeaveAndDeduplicatesSameDate() {
+        val records = listOf("2026-05-01" to "نص يوم سنوي", "2026-05-01" to "نص يوم سنوي", "2026-05-02" to "نص يوم سنوي", "2026-05-03" to "إجازة سنوية", "2026-05-03" to "نص يوم سنوي")
+        assertEquals(2.0, LeaveBalanceCalculator.usedLeaveUnits(records, "2026"), 0.001)
+        assertEquals(19.0, LeaveBalanceCalculator.remainingLeaveUnits(21, 2.0), 0.001)
+    }
 }
