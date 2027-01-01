@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         actions.add("حذف")
         AlertDialog.Builder(this).setTitle("إدارة التسجيل").setItems(actions.toTypedArray()) { _,n ->
             when(actions[n]) {
-                "تعديل النوع" -> AlertDialog.Builder(this).setItems(activeTypes.toTypedArray()) { _,i -> replace(e,e.copy(type=activeTypes[i])) }.show()
+                "تعديل النوع" -> AlertDialog.Builder(this).setItems((activeTypes+listOf("نص يوم سنوي","نص يوم بدون مرتب")).toTypedArray()) { _,i -> replace(e,e.copy(type=(activeTypes+listOf("نص يوم سنوي","نص يوم بدون مرتب"))[i])) }.show()
                 "تعديل التاريخ" -> { val p=e.date.split("-"); DatePickerDialog(this,{ _,y,m,d -> replace(e,e.copy(date=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d))) },p[0].toInt(),p[1].toInt()-1,p[2].toInt()).show() }
                 "تعديل الملاحظة" -> { val input=EditText(this).apply { setText(e.note); setTextColor(white) }; AlertDialog.Builder(this).setTitle("الملاحظة").setView(input).setPositiveButton("حفظ"){_,_->replace(e,e.copy(note=input.text.toString()))}.setNegativeButton("إلغاء",null).show() }
                 "تعديل المدة أو المبلغ" -> {
@@ -571,13 +571,13 @@ class MainActivity : Activity() {
         csv=buildString {
             append("تقرير WorkLog Pro الشهري,${monthTitle()}\n")
             append("المرتب الأساسي,${salary}\nأيام العمل الشهرية,${workDays}\n")
-            append("أيام الإجازة السنوية,${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },month.substring(0,4))}\n")
+            append("أيام الإجازة السنوية,${LeaveBalanceCalculator.usedLeaveUnits(records.map { it.date to it.type },month.substring(0,4))}\n")
             append("أيام الإجازة بدون مرتب,${unpaidDays}\n")
             append("أيام الغياب,${absentDays}\n")
-            append("أيام نصف يوم,${halfDays}\n")
+            append("أنصاف الأيام بدون مرتب,${dayDeductions.unpaidHalfLeaveDays}\nأيام نصف يوم أخرى,${halfDays}\n")
             if(result!=null) {
                 append("قيمة اليوم,${result.dailyRate}\nخصم التأخير,${result.lateDeduction}\nخصم الأذونات,${result.permissionDeduction}\n")
-                append("قيمة الإضافي,${result.overtimePay}\nخصم الإجازة بدون مرتب,${result.unpaidLeaveDeduction}\n")
+                append("قيمة الإضافي,${result.overtimePay}\nخصم الإجازة بدون مرتب,${result.unpaidLeaveDeduction}\nخصم نصف يوم بدون مرتب,${result.unpaidHalfLeaveDeduction}\n")
                 append("خصم الغياب,${result.absenceDeduction}\n")
                 append("خصم نصف يوم,${result.halfDayDeduction}\n")
                 append("إجمالي الخصومات,${result.totalDeductions}\nصافي المرتب المتوقع,${result.netExpected}\n")
@@ -644,15 +644,18 @@ class MainActivity : Activity() {
             line("الملخص المالي",true,8f)
             line("المرتب الأساسي: ${"%.2f".format(Locale.US,salary)} ج.م")
             line("أيام العمل: $workDays  |  ساعات العمل اليومية: $hoursPerDay")
-            line("الإجازة السنوية المستخدمة: ${LeaveBalanceCalculator.usedLeaveDays(records.map { it.date to it.type },year)} يوم")
+            line("الإجازة السنوية المستخدمة: ${LeaveBalanceCalculator.usedLeaveUnits(records.map { it.date to it.type },year)} يوم")
             line("الإجازة بدون مرتب: $unpaid يوم")
             line("أيام الغياب المسجلة: $absent يوم")
-            line("أيام نصف يوم: $halfDays يوم")
+            line("أنصاف الأيام بدون مرتب: ${dayDeductions.unpaidHalfLeaveDays} يوم")
+            line("أنصاف الأيام الأخرى: $halfDays يوم")
             if(payroll!=null) {
                 line("قيمة اليوم: ${payroll.dailyRate} ج.م  |  قيمة الساعة: ${payroll.hourlyRate} ج.م")
                 line("خصم التأخير: ${payroll.lateDeduction} ج.م  |  خصم الأذونات: ${payroll.permissionDeduction} ج.م")
                 line("الإضافي: ${payroll.overtimePay} ج.م")
                 line("خصم الإجازة بدون مرتب: ${payroll.unpaidLeaveDeduction} ج.م")
+                line("خصم نصف يوم بدون مرتب: ${payroll.unpaidHalfLeaveDeduction} ج.م")
+                line("خصم نصف يوم بدون مرتب: ${payroll.unpaidHalfLeaveDeduction} ج.م")
                 line("خصم الغياب: ${payroll.absenceDeduction} ج.م")
                 line("خصم نصف يوم: ${payroll.halfDayDeduction} ج.م")
                 line("إجمالي الخصومات: ${payroll.totalDeductions} ج.م")
@@ -1028,12 +1031,13 @@ class MainActivity : Activity() {
         lines.append("\nإجمالي أيام الحضور المسجلة: ${yearAttendance.attendanceDays} يوم")
         lines.append("\nإجمالي ساعات العمل الفعلية: ${"%.2f".format(Locale.US,yearAttendance.totalMinutes/60.0)} ساعة")
         lines.append("\nمتوسط ساعات يوم الحضور: ${"%.2f".format(Locale.US,if(yearAttendance.attendanceDays>0) yearAttendance.averageMinutesPerDay/60.0 else 0.0)} ساعة")
-        lines.append("\nإجازات سنوية مسجلة: ${LeaveBalanceCalculator.usedLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
+        lines.append("\nإجازات سنوية مسجلة: ${LeaveBalanceCalculator.usedLeaveUnits(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nإجازات بدون مرتب: ${LeaveBalanceCalculator.unpaidLeaveDays(yearRecords.map { it.date to it.type },selectedYear)} يوم")
         lines.append("\nتبديل إجازة: ${yearRecords.count{it.type=="تبديل إجازة"}} حركة")
         val yearDayDeductions=AttendanceDeductionCalculator.calculate(yearRecords.map { it.date to it.type },selectedYear)
         lines.append("\nإجمالي أيام الغياب المحتسبة: ${yearDayDeductions.absenceDays} يوم")
-        lines.append("\nإجمالي أيام نصف اليوم المحتسبة: ${yearDayDeductions.halfDays} يوم")
+        lines.append("\nأنصاف الأيام بدون مرتب: ${yearDayDeductions.unpaidHalfLeaveDays} يوم")
+        lines.append("\nأنصاف الأيام الأخرى: ${yearDayDeductions.halfDays} يوم")
         lines.append("\nملاحظة: الغياب ونصف اليوم يُخصمان عند تسجيلهما يدويًا، ولا يتم افتراض الغياب تلقائيًا.")
         AlertDialog.Builder(this).setTitle("التقرير السنوي").setMessage(lines.toString()).setPositiveButton("إغلاق",null).show()
     }
