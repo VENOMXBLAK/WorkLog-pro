@@ -14,14 +14,14 @@ val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
 
 android {
     namespace = "com.worklog.pro"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.worklog.pro"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 33
-        versionName = "5.1"
+        targetSdk = 36
+        versionCode = 34
+        versionName = "5.2"
     }
 
     signingConfigs {
