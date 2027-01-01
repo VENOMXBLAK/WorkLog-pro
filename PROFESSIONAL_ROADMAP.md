@@ -48,7 +48,7 @@
 - Android backup is disabled. Keep independent backups outside the phone.
 - CI success does not prove device-level correctness.
 
-## Version 5.0 build and signing
+## Version 5.2 build and signing
 - App version: 5.0 (versionCode 32).
 - CI runs unit tests and builds a Debug APK on each push.
 - The workflow now supports an optional signed Release APK when all four private GitHub Actions Secrets are configured: `WORKLOG_KEYSTORE_BASE64`, `WORKLOG_STORE_PASSWORD`, `WORKLOG_KEY_ALIAS`, and `WORKLOG_KEY_PASSWORD`.
@@ -71,3 +71,11 @@
 - Complete the device acceptance tests above.
 - Compare payroll results against real examples and the actual workplace policy.
 - Only then treat the app as production-ready.
+
+
+## WorkLog Pro 5.2 — half-day leave and Play readiness
+- Half-day action opens a chooser: half annual leave (0.5 day from annual balance) or half unpaid leave (0.5 daily-rate salary deduction).
+- Full unpaid leave takes precedence over half unpaid leave, which takes precedence over absence, then legacy generic half-day deduction for the same date.
+- Annual balance tracks half-day annual leave in half-day units and de-duplicates same-date entries.
+- CI uses Android SDK 36 / targetSdk 36, aligned with Google Play new-app API requirement effective 31 August 2026.
+- Remaining store-release work: verify signed AAB with permanent upload key; complete privacy policy and Data safety declarations; provide store listing assets and content rating; run internal/closed testing and device acceptance tests; verify backup restore and upgrade path.
