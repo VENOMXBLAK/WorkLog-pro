@@ -1113,6 +1113,7 @@ class MainActivity : Activity() {
             "التأخير ($late دقيقة)" to money(result.lateDeduction),
             "الأذونات ($permission دقيقة)" to money(result.permissionDeduction),
             "إجازة بدون مرتب ($unpaidLeaveDays يوم)" to money(result.unpaidLeaveDeduction),
+            "نصف يوم بدون مرتب (${dayDeductions.unpaidHalfLeaveDays} نصف يوم)" to money(result.unpaidHalfLeaveDeduction),
             "الغياب ($absentDays يوم)" to money(result.absenceDeduction),
             "نصف يوم ($halfDays يوم)" to money(result.halfDayDeduction),
             
